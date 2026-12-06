@@ -86,6 +86,17 @@ public class EventService {
     public void heartbeat() {
         connections.forEach((user, clients) -> clients.forEach(client -> send(user, client, SseEmitter.event().comment("heartbeat"))));
     }
+    @TransactionalEventListener
+    public void pinsChanged(ConversationPinsChanged event) { conversationEvent(event.recipients(), "conversation.pins", Map.of("conversationId", event.conversationId())); }
+    @TransactionalEventListener
+    public void conversationRead(ConversationRead event) { conversationEvent(event.recipients(), "conversation.read", Map.of("conversationId", event.conversationId(), "userId", event.userId(), "lastReadMessageId", event.lastReadMessageId())); }
+    private void conversationEvent(List<UUID> recipients, String event, Object payload) {
+        if (sockets != null) sockets.publish(recipients, event, payload);
+        for (UUID user : recipients) {
+            var clients = connections.get(user);
+            if (clients != null) for (var client : clients) send(user, client, SseEmitter.event().name(event).data(payload));
+        }
+    }
     private void send(UUID user, Connection connection, SseEmitter.SseEventBuilder event) {
         if (!connection.expiresAt().isAfter(clock.instant())) {
             remove(user, connection); connection.emitter().complete(); return;

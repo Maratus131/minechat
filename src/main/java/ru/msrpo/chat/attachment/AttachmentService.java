@@ -17,6 +17,11 @@ public class AttachmentService {
     public static final long MAX_BYTES = 10 * 1024 * 1024;
     private final AttachmentRepository attachments;
     private final ConversationService conversations;
+    @Transactional
+    public List<AttachmentResponse> copy(Message source, Message target) {
+        return attachments.findByMessageIdOrderById(source.getId()).stream()
+            .map(file -> AttachmentResponse.from(attachments.save(Attachment.create(target, file.getFilename(), file.getContent())))).toList();
+    }
     public record Download(String filename, byte[] content) {}
 
     @Transactional

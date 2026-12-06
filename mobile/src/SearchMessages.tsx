@@ -8,7 +8,10 @@ import { MessageItem } from './MessageItem';
 import type { Message } from '../../frontend/src/api/contracts';
 import { historyKey, mergeMessages, type History } from './history';
 
-export function SearchMessages({ id, canEdit, canDelete, deleting, onDelete }: { id: string; canEdit: (message: Message) => boolean; canDelete: (message: Message) => boolean; deleting: boolean; onDelete: (messageId: number) => void }) {
+export function SearchMessages({ id, canEdit, canDelete, deleting, onDelete, onReply, onForward, onPin, onOpenMessage, peerLastReadId }: {
+  id: string; canEdit: (message: Message) => boolean; canDelete: (message: Message) => boolean; deleting: boolean; onDelete: (messageId: number) => void;
+  onReply?: (message: Message) => void; onForward?: (message: Message) => void; onPin?: (message: Message) => void; onOpenMessage?: (id: number) => void; peerLastReadId?: number;
+}) {
   const { api } = useSession(); const [text, setText] = useState(''); const [term, setTerm] = useState('');
   const cache = useQueryClient();
   const query = useInfiniteQuery({ queryKey: ['message-search', id, term], initialPageParam: 0, enabled: !!term,
@@ -27,7 +30,8 @@ export function SearchMessages({ id, canEdit, canDelete, deleting, onDelete }: {
     <Label>Новые сообщения появляются в поиске с задержкой.</Label>
     {!!term && query.isPending && <Label>Поиск…</Label>}
     {query.error && <><Notice text={errorMessage(query.error)} /><Button title="Повторить" onPress={() => { void query.refetch(); }} /></>}
-  </View><FlatList data={messages} keyExtractor={(message) => String(message.id)} keyboardShouldPersistTaps="handled" renderItem={({ item }) => <MessageItem message={item} canEdit={canEdit(item)} canDelete={canDelete(item)} deleting={deleting} onDelete={() => onDelete(item.id)} />}
+  </View><FlatList data={messages} keyExtractor={(message) => String(message.id)} keyboardShouldPersistTaps="handled" renderItem={({ item }) => <MessageItem message={item} canEdit={canEdit(item)} canDelete={canDelete(item)} deleting={deleting} onDelete={() => onDelete(item.id)}
+    onReply={onReply ? () => onReply(item) : undefined} onForward={onForward ? () => onForward(item) : undefined} onPin={onPin ? () => onPin(item) : undefined} onOpenMessage={onOpenMessage} read={peerLastReadId !== undefined ? item.id <= peerLastReadId : undefined} />}
     ListEmptyComponent={query.isSuccess ? <Label>Сообщения не найдены.</Label> : null}
     ListFooterComponent={<View style={s.content}>{query.hasNextPage && <Button title="Ещё результаты" disabled={query.isFetchingNextPage} onPress={() => { void query.fetchNextPage(); }} />}{messages.length >= 1000 && <Label>Показаны первые 1000 результатов. Уточните запрос.</Label>}</View>} />
   </View>;

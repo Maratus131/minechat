@@ -18,6 +18,16 @@ import java.util.UUID;
 public class ConversationController {
     private final ConversationService conversations;
     private final PresenceService presence;
+    private final ReadStateService reads;
+    private final ru.msrpo.chat.message.MessageService messages;
+    public record ReadRequest(@NotNull @jakarta.validation.constraints.Min(0) Long lastReadMessageId) {}
+    @GetMapping("/{id}/read-state") @Operation(summary = "Маркеры прочтения личного диалога", description = "ownLastReadId/peerLastReadId — 0 до первого прочтения. Для групп и каналов не поддерживается (400).")
+    public ReadStateResponse readState(@PathVariable UUID id, @AuthenticationPrincipal ChatPrincipal viewer) { return reads.get(id, viewer.id()); }
+    @PutMapping("/{id}/read-state") @Operation(summary = "Отметить сообщения личного диалога прочитанными", description = "Монотонный lastReadMessageId из этого диалога (0 — начальное состояние). Состояние общее для устройств. Отправляет conversation.read при увеличении.")
+    public ReadStateResponse markRead(@PathVariable UUID id, @AuthenticationPrincipal ChatPrincipal viewer, @Valid @RequestBody ReadRequest request) { return reads.update(id, viewer.id(), request.lastReadMessageId()); }
+    @GetMapping("/{id}/pins") @Operation(summary = "Закреплённые сообщения, сначала недавно закреплённые")
+    public ItemsResponse<ru.msrpo.chat.message.MessageResponse> pins(@PathVariable UUID id, @AuthenticationPrincipal ChatPrincipal viewer,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "30") int limit) { return messages.pins(id, viewer.id(), page, limit); }
     public record OpenConversationRequest(@NotNull UUID userId) {}
     @PostMapping @Operation(summary = "Открыть личный диалог; повторный запрос возвращает существующий")
     public ConversationResponse open(@AuthenticationPrincipal ChatPrincipal viewer, @Valid @RequestBody OpenConversationRequest request) {

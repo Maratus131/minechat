@@ -7,8 +7,10 @@ import { UserAvatar } from '../profile/UserAvatar';
 import { useMessageMenu, type MessageAction } from './ContextMenu';
 import { isVoiceFile, mediaType } from './media';
 import styles from './messages.module.css';
+import { useMessageTools } from './MessageTools';
 
-export function MessageItem({ message, mine, showDate = false, onDelete, deleting = false, onEdit }: { message: Message; mine: boolean; showDate?: boolean; onDelete?: () => void; deleting?: boolean; onEdit?: (text: string, signal: AbortSignal) => Promise<void> }) {
+export function MessageItem({ message, mine, showDate = false, onDelete, deleting = false, onEdit, interactive = true, read }: { message: Message; mine: boolean; showDate?: boolean; onDelete?: () => void; deleting?: boolean; onEdit?: (text: string, signal: AbortSignal) => Promise<void>; interactive?: boolean; read?: boolean }) {
+  const tools = useMessageTools();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
@@ -20,6 +22,11 @@ export function MessageItem({ message, mine, showDate = false, onDelete, deletin
   const showEditor = editing && !message.deleted && editable;
   useEffect(() => () => request.current?.abort(), []);
   const actions: MessageAction[] = [];
+  if (interactive && !message.deleted && tools) {
+    if (tools.canWrite) actions.push({ label: 'Ответить', run: () => tools.setReply(message) });
+    actions.push({ label: 'Переслать', run: () => tools.forward(message) });
+    if (tools.canPin) actions.push({ label: message.pinned ? 'Открепить' : 'Закрепить', run: () => tools.pin(message) });
+  }
   if (!message.deleted && editable) actions.push({ label: 'Изменить', run: () => { setDraft(message.text); setError(''); setEditing(true); } });
   if (!message.deleted && onDelete) actions.push({ label: deleting ? 'Удаляем…' : 'Удалить', run: onDelete, disabled: deleting });
   const { handlers, menu } = useMessageMenu(showEditor ? [] : actions);
@@ -37,6 +44,9 @@ export function MessageItem({ message, mine, showDate = false, onDelete, deletin
   }
   return <article ref={article} {...handlers} tabIndex={!message.deleted ? 0 : undefined} aria-haspopup={actions.length ? 'menu' : undefined} className={`${styles.message} ${mine ? styles.mine : ''}`} aria-label={`${mine ? 'Вы' : message.sender.displayName}, ${formatTime(message.createdAt)}`}>
     <UserAvatar user={message.sender} />
+    {!message.deleted && message.forwardedFrom && <span className={styles.forwarded}>Переслано от {message.forwardedFrom}</span>}
+    {!message.deleted && message.replyTo && <button type="button" className={styles.replyQuote} disabled={!interactive} onClick={() => tools?.openOriginal(message.replyTo!.id)}><strong>{message.replyTo.sender.displayName}</strong><span>{message.replyTo.deleted ? 'Сообщение удалено' : message.replyTo.text || 'Вложение'}</span></button>}
+    {!message.deleted && message.pinned && <span className={styles.pinnedLabel}>⌖ Закреплено</span>}
     {showEditor ? <form className={styles.editForm} onSubmit={(event) => void save(event)}>
       <label>Изменить сообщение<textarea value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={4096} disabled={saving} autoFocus onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); cancel(); } }} /></label>
       {error && <p role="alert">{error}</p>}
@@ -45,5 +55,6 @@ export function MessageItem({ message, mine, showDate = false, onDelete, deletin
     {!message.deleted && message.attachments.map((file) => <AttachmentButton key={file.id} file={file} messageActions={showEditor ? [] : actions} photoLabel={photos.length > 1 ? `Фото ${photos.findIndex((photo) => photo.id === file.id) + 1}` : 'Фото'} />)}
     {!message.text && !message.deleted && !editing && <time className={styles.fileTime} dateTime={message.createdAt}>{showDate ? `${formatDate(message.createdAt)} · ` : ''}{formatTime(message.createdAt)}{message.editedAt ? ' · изменено' : ''}</time>}
     {menu}
+    {mine && read !== undefined && !message.deleted && <span className={styles.readReceipt} aria-label={read ? 'Прочитано' : 'Отправлено'} title={read ? 'Прочитано' : 'Отправлено'}>{read ? '✓✓' : '✓'}</span>}
   </article>;
 }

@@ -9,12 +9,14 @@ import { validateMessage } from './validation';
 import { SelectedMedia } from './SelectedMedia';
 import { VoiceRecorder } from './VoiceRecorder';
 import { isVoiceFile, mediaType } from './media';
+import { messagePreview, useMessageTools } from './MessageTools';
 import styles from './messages.module.css';
 
 type SendState = { status: 'idle' } | { status: 'sending' } | { status: 'error'; message: string };
 export function Composer({ id, onSent }: { id: string; onSent: () => void }) {
   const { api } = useSession();
   const cache = useQueryClient();
+  const tools = useMessageTools();
   const [text, setText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [recording, setRecording] = useState(false);
@@ -35,11 +37,12 @@ export function Composer({ id, onSent }: { id: string; onSent: () => void }) {
     request.current = controller;
     setState({ status: 'sending' });
     try {
-      const message = await api.send(id, text.trim(), files, controller.signal);
+      const message = await api.send(id, text.trim(), files, controller.signal, tools?.reply?.id);
       if (!mounted.current || controller.signal.aborted) return;
       acceptMessage(cache, message);
       setText('');
       setFiles([]);
+      tools?.setReply(null);
       setState({ status: 'idle' });
       onSent();
       textInput.current?.focus();
@@ -64,6 +67,7 @@ export function Composer({ id, onSent }: { id: string; onSent: () => void }) {
     if (fileInput.current) fileInput.current.value = '';
   }
   return <form className={styles.composer} onSubmit={handleSubmit} ref={form} aria-label="Отправить сообщение">
+    {tools?.reply && <div className={styles.replyDraft}><div><strong>Ответ: {tools.reply.sender.displayName}</strong><span>{messagePreview(tools.reply).slice(0, 180)}</span></div><button type="button" disabled={pending} aria-label="Отменить ответ" onClick={() => tools.setReply(null)}>×</button></div>}
     {files.length > 0 && <ul className={styles.selectedFiles}>{files.map((file, index) => {
       const kind = mediaType(file.name)?.kind;
       const label = isVoiceFile(file.name) ? 'голосовое' : kind === 'image' ? 'фото' : kind === 'video' ? 'видео' : file.name;

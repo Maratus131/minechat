@@ -9,4 +9,6 @@ public interface AttachmentRepository extends JpaRepository<Attachment, UUID> {
     @Query("select a.message.conversation.id from Attachment a where a.id = :id")
     Optional<UUID> conversationId(UUID id);
     void deleteByMessageId(Long messageId);
+    boolean existsByMessageId(Long messageId);
+    List<Attachment> findByMessageIdOrderById(Long messageId);
 }

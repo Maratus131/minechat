@@ -1,3 +1,4 @@
+import { MessageToolsProvider, PinnedMessages } from '../messages/MessageTools';
 import { Icon } from '../../shared/Icon';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -42,7 +43,7 @@ function ChannelView({ id }: { id: string }) {
   const data = channel.data;
   const owner = data.viewerRole === 'OWNER';
   const canPost = owner || data.viewerRole === 'ADMIN';
-  return <section className={styles.chat} aria-label={`Канал ${data.title}`}>
+  return <MessageToolsProvider key={id} id={id} canWrite={canPost} canPin={canPost}><section className={styles.chat} aria-label={`Канал ${data.title}`}>
     <header className={styles.chatHeader}>
       <Link className={`button iconButton ${styles.back}`} to="/chats" aria-label="Назад к чатам"><Icon name="back" /></Link>
       <span className={styles.peerAvatar}><RoomAvatar kind="channels" room={data} /></span><div className={styles.peerName}><strong>▣ {data.title}</strong><span>@{data.username} · {data.subscriberCount} подписчиков</span></div>
@@ -50,11 +51,12 @@ function ChannelView({ id }: { id: string }) {
       {canPost && <button className={styles.searchToggle} onClick={() => setPanel(panel === 'members' ? 'chat' : 'members')} aria-label={panel === 'members' ? 'Закрыть участников' : 'Участники канала'} title="Участники канала" aria-pressed={panel === 'members'}><Icon name={panel === 'members' ? 'close' : 'people'} /></button>}
       <button className={styles.searchToggle} onClick={() => setPanel(panel === 'search' ? 'chat' : 'search')} aria-label={panel === 'search' ? 'Закрыть поиск' : 'Поиск в канале'} title="Поиск в канале" aria-pressed={panel === 'search'}><Icon name={panel === 'search' ? 'close' : 'search'} /></button>
     </header>
+    <PinnedMessages />
     <div className={styles.channelInfo}>{data.description && <p>{data.description}</p>}<div className={styles.channelActions}>
       <span>{owner ? 'Ваш канал' : data.viewerRole === 'ADMIN' ? 'Вы администратор' : data.subscribed ? 'Вы подписаны' : 'Открытый канал'}</span>
       {!owner && <button className={data.subscribed ? '' : 'primary'} disabled={subscription.isPending} onClick={() => subscription.mutate(!data.subscribed)}>{subscription.isPending ? 'Сохраняем…' : data.subscribed ? 'Отписаться' : 'Подписаться'}</button>}
     </div>{subscription.isError && <ErrorNotice error={subscription.error} retry={() => subscription.mutate(subscription.variables ?? !data.subscribed)} />}</div>
     {panel === 'settings' ? <RoomSettings kind="channels" room={data} /> : panel === 'members' ? <ChannelMembers channel={data} /> : panel === 'search' ? <SearchMessages id={id} canEditOwn={canPost} canModerate={canPost} canDeleteOwn={false} /> : <MessageHistory id={id} sentVersion={sentVersion} channel canModerate={canPost} canEditOwn={canPost} />}
     {canPost ? <Composer id={id} onSent={() => { setSentVersion((value) => value + 1); setPanel('chat'); }} /> : <div className={styles.readOnly}>Публикации канала. Сообщения отправляют владелец и администраторы.</div>}
-  </section>;
+  </section></MessageToolsProvider>;
 }

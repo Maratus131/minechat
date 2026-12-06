@@ -1,5 +1,6 @@
 import { InvalidResponseError, parseAuth, parseChannel, parseChannelMember, parseConversation, parseGroup, parseGroupMember, parseMessage, parsePage, parsePresence, parseProfile, parseUser, type CreateChannel, type Credentials, type GroupRole, type Registration } from './contracts';
 import { cookieMutation } from '../features/auth/cookie-mutations';
+import { parseReadState } from './contracts';
 
 const baseUrl = (import.meta.env?.VITE_API_URL || '/api/v1').replace(/\/$/, '');
 declare global {
@@ -241,18 +242,37 @@ export class ChatApi {
     const query = new URLSearchParams({ q, page: String(page), limit: '20' });
     return this.json(`/conversations/${encodeURIComponent(id)}/messages/search?${query}`, parsePage(parseMessage), { signal });
   }
-  send(id: string, text: string, files: File[], signal?: AbortSignal) {
+  send(id: string, text: string, files: File[], signal?: AbortSignal, replyToId?: number | null) {
     let options: RequestInit;
     if (files.length) {
       const body = new FormData();
       body.append('text', text);
+      if (replyToId != null) body.append('replyToId', String(replyToId));
       for (const file of files) body.append('files', file);
       options = { method: 'POST', body, signal };
-    } else options = this.post({ text }, signal);
+    } else options = this.post({ text, ...(replyToId != null ? { replyToId } : {}) }, signal);
     return this.json(`/conversations/${encodeURIComponent(id)}/messages`, parseMessage, options);
   }
   deleteMessage(id: string, messageId: number) {
     return this.json(`/conversations/${encodeURIComponent(id)}/messages/${messageId}`, parseMessage, { method: 'DELETE' });
+  }
+  message(id: string, messageId: number, signal?: AbortSignal) {
+    return this.json(`/conversations/${encodeURIComponent(id)}/messages/${messageId}`, parseMessage, { signal });
+  }
+  pins(id: string, page = 0, signal?: AbortSignal) {
+    return this.json(`/conversations/${encodeURIComponent(id)}/pins?page=${page}&limit=30`, parsePage(parseMessage), { signal });
+  }
+  pin(id: string, messageId: number, pinned: boolean, signal?: AbortSignal) {
+    return this.json(`/conversations/${encodeURIComponent(id)}/messages/${messageId}/pin`, parseMessage, { ...this.post({ pinned }, signal), method: 'PUT' });
+  }
+  readState(id: string, signal?: AbortSignal) {
+    return this.json(`/conversations/${encodeURIComponent(id)}/read-state`, parseReadState, { signal });
+  }
+  markRead(id: string, lastReadMessageId: number, signal?: AbortSignal) {
+    return this.json(`/conversations/${encodeURIComponent(id)}/read-state`, parseReadState, { ...this.post({ lastReadMessageId }, signal), method: 'PUT' });
+  }
+  forward(id: string, sourceConversationId: string, messageId: number, signal?: AbortSignal) {
+    return this.json(`/conversations/${encodeURIComponent(id)}/messages/forward`, parseMessage, this.post({ sourceConversationId, messageId }, signal));
   }
   editMessage(id: string, messageId: number, text: string, signal?: AbortSignal) {
     return this.json(`/conversations/${encodeURIComponent(id)}/messages/${messageId}`, parseMessage,

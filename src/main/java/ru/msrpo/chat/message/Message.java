@@ -19,6 +19,10 @@ public class Message {
     @Column(nullable = false, length = 4096) private String text;
     @Column(nullable = false) private Instant createdAt;
     private Instant editedAt;
+    private Instant pinnedAt;
+    @Column(nullable = false) private long revision;
+    @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "reply_to_id") private Message replyTo;
+    @Column(length = 80) private String forwardedFrom;
     @Column(nullable = false) private boolean searchIndexed;
     @Column(nullable = false) private boolean deleted;
     public static Message create(Conversation conversation, ChatUser sender, String text) {
@@ -26,6 +30,9 @@ public class Message {
         message.text = text; message.createdAt = Instant.now(); return message;
     }
     public void markIndexed() { searchIndexed = true; }
-    public void edit(String text) { this.text = text; editedAt = Instant.now(); searchIndexed = false; }
-    public void delete() { deleted = true; text = ""; searchIndexed = false; }
+    public void replyTo(Message original) { replyTo = original; }
+    public void forwardedFrom(String label) { forwardedFrom = label; }
+    public void pin(boolean pinned) { pinnedAt = pinned ? Instant.now() : null; revision++; }
+    public void edit(String text) { this.text = text; editedAt = Instant.now(); searchIndexed = false; revision++; }
+    public void delete() { deleted = true; text = ""; pinnedAt = null; searchIndexed = false; revision++; }
 }

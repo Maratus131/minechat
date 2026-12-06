@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { errorMessage } from '../../api/client';
 import { ErrorNotice, StatusPanel } from '../../shared/ui';
@@ -7,6 +7,8 @@ import { MessageItem } from './MessageItem';
 import { acceptMessage, historyKey, mergeMessages, type History } from './history';
 import type { Message, Page } from '../../api/contracts';
 import styles from './messages.module.css';
+import { useMessageTools } from './MessageTools';
+import { useVisibleRead } from './useVisibleRead';
 
 export function SearchMessages({ id, canEditOwn = true, canModerate = false, canDeleteOwn = true }: { id: string; canEditOwn?: boolean; canModerate?: boolean; canDeleteOwn?: boolean }) {
   const { api, user } = useSession();
@@ -30,14 +32,17 @@ export function SearchMessages({ id, canEditOwn = true, canModerate = false, can
     getNextPageParam: (page, pages) => page.hasMore && pages.length < 50 ? pages.length : undefined,
     retry: false,
   });
-  const messages = [...new Map(query.data?.pages.flatMap((page) => page.items).map((message) => [message.id, message])).values()];
+  const messages = useMemo(() => [...new Map(query.data?.pages.flatMap((page) => page.items).map((message) => [message.id, message])).values()], [query.data]);
+  const viewport = useRef<HTMLDivElement>(null);
+  const tools = useMessageTools();
+  const readState = useVisibleRead(id, tools?.direct === true, viewport, messages);
   function handleSearch(event: FormEvent) {
     event.preventDefault();
     if (!text.trim()) return;
     if (term === text.trim()) void query.refetch();
     else setTerm(text.trim());
   }
-  return <div className={styles.search}>
+  return <div ref={viewport} className={styles.search}>
     <form className={styles.searchForm} onSubmit={handleSearch}><label htmlFor="message-search" className="srOnly">Текст для поиска в диалоге</label>
       <input id="message-search" placeholder="Поиск в этом диалоге" value={text} onChange={(event) => setText(event.target.value)} maxLength={200} autoFocus />
       <button disabled={!text.trim() || query.isFetching} type="submit">Найти</button>
@@ -48,7 +53,7 @@ export function SearchMessages({ id, canEditOwn = true, canModerate = false, can
     {query.isSuccess && <p className={styles.searchHint} role="status">Найдено: {messages.length}{query.hasNextPage ? '+' : ''}</p>}
     {query.isSuccess && messages.length === 0 && <StatusPanel title="Сообщения не найдены">Попробуйте другие слова или повторите поиск позже.</StatusPanel>}
     {deletion.isError && <ErrorNotice error={deletion.error} />}
-    <ol className={styles.messageList}>{messages.map((message) => <li key={message.id}><MessageItem message={message} mine={message.sender.id === user.id} showDate
+    <ol className={styles.messageList}>{messages.map((message) => <li key={message.id} data-message-id={message.id}><MessageItem message={message} mine={message.sender.id === user.id} showDate read={tools?.direct && message.sender.id === user.id ? message.id <= (readState.data?.peerLastReadId ?? 0) : undefined}
       onEdit={!message.deleted && canEditOwn && message.sender.id === user.id ? async (text, signal) => { const updated = await api.editMessage(id, message.id, text, signal); signal.throwIfAborted(); acceptMessage(cache, updated); } : undefined}
       deleting={deletion.isPending && deletion.variables === message.id}
       onDelete={!message.deleted && (canModerate || (canDeleteOwn && message.sender.id === user.id)) ? () => { if (window.confirm('Удалить сообщение для всех?')) deletion.mutate(message.id); } : undefined} /></li>)}</ol>

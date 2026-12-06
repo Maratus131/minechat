@@ -1,10 +1,11 @@
-import { parseRealtimeFrame, type Message } from './contracts';
+import { parseRealtimeFrame, type Message, type ReadEvent } from './contracts';
 
 /** Shared by browser, Electron renderer and React Native; transport auth belongs to ChatApi. */
 export async function consumeRealtime(open: () => Promise<WebSocket>, signal: AbortSignal,
   onReady: (connectionSignal: AbortSignal) => Promise<void>, onMessage: (message: Message) => void,
   onDeleted: (conversationId: string, messageId: number) => void,
-  onUpdated: (message: Message) => void = onMessage): Promise<void> {
+  onUpdated: (message: Message) => void = onMessage,
+  onPins: (conversationId: string) => void | Promise<void> = () => {}, onRead: (event: ReadEvent) => void = () => {}): Promise<void> {
   if (signal.aborted) throw new Error('Соединение остановлено.');
   const socket = await open();
   if (signal.aborted) { socket.close(); throw new Error('Соединение остановлено.'); }
@@ -53,6 +54,8 @@ export async function consumeRealtime(open: () => Promise<WebSocket>, signal: Ab
         else if (frame.event === 'message.created') onMessage(frame.data);
         else if (frame.event === 'message.updated') onUpdated(frame.data);
         else if (frame.event === 'message.deleted') onDeleted(frame.data.conversationId, frame.data.messageId);
+        else if (frame.event === 'conversation.pins') await onPins(frame.data.conversationId);
+        else if (frame.event === 'conversation.read') onRead(frame.data);
       }).catch((error: unknown) => finish(error instanceof Error ? error : new Error('Ошибка потока сообщений.')))
         .finally(() => { queued--; });
     };

@@ -33,5 +33,10 @@ class SchemaUpgradeIT {
         assertThat(db.queryForObject("select text from messages where id=12345", String.class)).isEqualTo("Existing message");
         assertThat(db.queryForObject("select count(*) from auth_sessions", Integer.class)).isEqualTo(1);
         assertThat(db.queryForObject("select auth_version from chat_users where id=?", Integer.class, user)).isEqualTo(7);
+        Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()).target("11").load().migrate();
+        assertThat(db.queryForObject("select revision from messages where id=12345", Long.class)).isZero();
+        assertThat(db.queryForObject("select pinned_at from messages where id=12345", java.sql.Timestamp.class)).isNull();
+        assertThat(db.queryForObject("select reply_to_id from messages where id=12345", Long.class)).isNull();
+        assertThat(db.queryForObject("select first_read_message_id + second_read_message_id from conversations where id=?", Long.class, conversation)).isZero();
     }
 }

@@ -1,6 +1,6 @@
 import { combineAbortSignals } from './abort';
 export interface PickedFile { uri: string; name: string; size: number; mimeType?: string }
-import { InvalidResponseError, object, parseAuth, parseChannel, parseChannelMember, parseConversation, parseGroup, parseGroupMember, parseMessage, parsePage, parsePresence, parseProfile, parseUser, type AuthResponse, type CreateChannel, type Credentials, type GroupRole, type Registration } from '../../frontend/src/api/contracts';
+import { InvalidResponseError, object, parseAuth, parseChannel, parseChannelMember, parseConversation, parseGroup, parseGroupMember, parseMessage, parsePage, parsePresence, parseProfile, parseReadState, parseUser, type AuthResponse, type CreateChannel, type Credentials, type GroupRole, type Registration } from '../../frontend/src/api/contracts';
 
 export interface DeviceAuthResponse extends AuthResponse { refreshToken: string; refreshExpiresIn: number }
 export function parseDeviceAuth(value: unknown): DeviceAuthResponse {
@@ -214,14 +214,15 @@ export class ChatApi {
     const query = new URLSearchParams({ q, page: String(page), limit: '20' });
     return this.json(`/conversations/${encodeURIComponent(id)}/messages/search?${query}`, parsePage(parseMessage), { signal });
   }
-  send(id: string, text: string, files: PickedFile[], signal?: AbortSignal) {
+  send(id: string, text: string, files: PickedFile[], signal?: AbortSignal, replyToId?: number) {
     let options: RequestInit;
     if (files.length) {
       const body = new FormData();
       body.append('text', text);
+      if (replyToId !== undefined) body.append('replyToId', String(replyToId));
       for (const file of files) body.append('files', { uri: file.uri, name: file.name, type: file.mimeType || 'application/octet-stream' } as unknown as Blob);
       options = { method: 'POST', body, signal };
-    } else options = this.post({ text }, signal);
+    } else options = this.post({ text, ...(replyToId !== undefined ? { replyToId } : {}) }, signal);
     return this.json(`/conversations/${encodeURIComponent(id)}/messages`, parseMessage, options);
   }
   deleteMessage(conversationId: string, messageId: number) {
@@ -230,6 +231,26 @@ export class ChatApi {
   editMessage(conversationId: string, messageId: number, text: string, signal?: AbortSignal) {
     return this.json(`/conversations/${encodeURIComponent(conversationId)}/messages/${messageId}`, parseMessage,
       { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal });
+  }
+  message(conversationId: string, messageId: number, signal?: AbortSignal) {
+    return this.json(`/conversations/${encodeURIComponent(conversationId)}/messages/${messageId}`, parseMessage, { signal });
+  }
+  pins(conversationId: string, page = 0, signal?: AbortSignal) {
+    return this.json(`/conversations/${encodeURIComponent(conversationId)}/pins?page=${page}&limit=30`, parsePage(parseMessage), { signal });
+  }
+  setPinned(conversationId: string, messageId: number, pinned: boolean) {
+    return this.json(`/conversations/${encodeURIComponent(conversationId)}/messages/${messageId}/pin`, parseMessage,
+      { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pinned }) });
+  }
+  forwardMessage(targetId: string, sourceConversationId: string, messageId: number) {
+    return this.json(`/conversations/${encodeURIComponent(targetId)}/messages/forward`, parseMessage, this.post({ sourceConversationId, messageId }));
+  }
+  readState(id: string, signal?: AbortSignal) {
+    return this.json(`/conversations/${encodeURIComponent(id)}/read-state`, parseReadState, { signal });
+  }
+  markRead(id: string, lastReadMessageId: number, signal?: AbortSignal) {
+    return this.json(`/conversations/${encodeURIComponent(id)}/read-state`, parseReadState,
+      { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lastReadMessageId }), signal });
   }
   async download(id: string, signal?: AbortSignal) {
     return this.request(`/attachments/${encodeURIComponent(id)}`, { signal }, (response) => response.blob());

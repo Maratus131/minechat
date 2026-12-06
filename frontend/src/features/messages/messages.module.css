@@ -187,3 +187,10 @@
 .editForm label { display: flex; flex-direction: column; gap: 8px; }
 .editForm textarea { min-height: 100px; width: 100%; resize: vertical; }
 .editForm > div { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.replyDraft { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-left: 4px solid var(--accent); margin-bottom: 8px; background: var(--message); }
+.replyDraft > div { min-width: 0; flex: 1; display: grid; gap: 5px; }
+.replyDraft span, .replyQuote span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.replyDraft strong, .replyQuote strong { font-size: 11px; }
+.replyQuote { max-width: min(100%, 430px); min-width: 150px; display: grid; gap: 5px; padding: 8px 12px; text-align: left; border-left: 4px solid var(--accent); font: 12px/1.5 var(--font-body); }
+.forwarded, .pinnedLabel, .readReceipt { font-size: 10px; color: var(--muted-on-dark); overflow-wrap: anywhere; max-width: 100%; }
+.readReceipt { color: #b7d980; }

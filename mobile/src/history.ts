@@ -7,15 +7,28 @@ import { throwIfAborted } from './abort';
 
 export const historyKey = (id: string) => ['history', id] as const;
 export interface History extends Page<Message> { syncedThrough: number }
+function updateReply(message: Message, original: Message): Message {
+  const quote = message.replyTo;
+  if (!quote || quote.id !== original.id || quote.deleted || (quote.revision ?? 0) > (original.revision ?? 0)) return message;
+  return { ...message, replyTo: { id: original.id, sender: original.sender, text: original.deleted ? '' : original.text,
+    deleted: original.deleted, hasAttachments: !original.deleted && original.attachments.length > 0, revision: original.revision ?? 0 } };
+}
 export function mergeMessages(...batches: Message[][]): Message[] {
   const messages = new Map<number, Message>();
   for (const item of batches.flat()) {
     const previous = messages.get(item.id);
-    if (previous?.deleted && !item.deleted) continue;
-    if (previous && !item.deleted && Date.parse(previous.editedAt ?? previous.createdAt) > Date.parse(item.editedAt ?? item.createdAt)) continue;
-    messages.set(item.id, item);
+    if (!previous) { messages.set(item.id, item); continue; }
+    const keepPrevious = previous.deleted && !item.deleted || (previous.revision ?? 0) > (item.revision ?? 0)
+      || (previous.revision ?? 0) === (item.revision ?? 0) && Date.parse(previous.editedAt ?? previous.createdAt) > Date.parse(item.editedAt ?? item.createdAt);
+    const winner = keepPrevious ? previous : item;
+    const first = previous.replyTo; const second = item.replyTo;
+    const replyTo = !first ? second : !second ? first : first.deleted || !second.deleted && (first.revision ?? 0) > (second.revision ?? 0) ? first : second;
+    messages.set(item.id, { ...winner, replyTo: winner.deleted ? null : replyTo });
   }
-  return [...messages.values()].sort((a, b) => a.id - b.id);
+  return [...messages.values()].map((message) => {
+    const original = message.replyTo ? messages.get(message.replyTo.id) : undefined;
+    return original ? updateReply(message, original) : message;
+  }).sort((a, b) => a.id - b.id);
 }
 
 export async function refreshConversations(cache: QueryClient) {
@@ -63,13 +76,18 @@ export function acceptMessage(cache: QueryClient, message: Message) {
   // Keep already displayed search results current, including an in-flight search snapshot.
   for (const query of cache.getQueryCache().findAll({ queryKey: ['message-search', message.conversationId] })) {
     const update = () => cache.setQueryData<InfiniteData<Page<Message>>>(query.queryKey, (current) => current ? {
-      ...current, pages: current.pages.map((page) => ({ ...page, items: page.items.map((item) => item.id === message.id ? mergeMessages([item], [message])[0]! : item).filter((item) => !item.deleted) })),
+      ...current, pages: current.pages.map((page) => ({ ...page, items: page.items.map((item) => item.id === message.id ? mergeMessages([item], [message])[0]! : updateReply(item, message)).filter((item) => !item.deleted) })),
     } : undefined);
     update();
     if (query.promise) void query.promise.then(() => {
       if (cache.getQueryCache().find({ queryKey: query.queryKey, exact: true }) === query) update();
     }).catch(() => undefined);
   }
+  for (const query of cache.getQueryCache().findAll({ queryKey: ['message', message.conversationId] })) {
+    cache.setQueryData<Message>(query.queryKey, (item) => item ? item.id === message.id ? mergeMessages([item], [message])[0]! : updateReply(item, message) : undefined);
+    void cache.invalidateQueries({ queryKey: query.queryKey, exact: true });
+  }
+  if (message.editedAt || message.deleted) void cache.invalidateQueries({ queryKey: ['pins', message.conversationId] });
   if (message.editedAt || message.deleted) void cache.invalidateQueries({ queryKey: ['message-search', message.conversationId] });
   void refreshConversations(cache);
 }
@@ -77,8 +95,19 @@ export function acceptMessage(cache: QueryClient, message: Message) {
 export function acceptDeletion(cache: QueryClient, conversationId: string, messageId: number) {
   cache.setQueryData<History>(historyKey(conversationId), (current) => current ? {
     ...current,
-    items: current.items.map((message) => message.id === messageId ? { ...message, text: '', attachments: [], deleted: true } : message),
+    items: current.items.map((message) => message.id === messageId ? { ...message, text: '', attachments: [], deleted: true, pinned: false, replyTo: null }
+      : message.replyTo?.id === messageId ? { ...message, replyTo: { ...message.replyTo, deleted: true, text: '', hasAttachments: false } } : message),
   } : undefined);
+  for (const query of cache.getQueryCache().findAll({ queryKey: ['message', conversationId] })) {
+    cache.setQueryData<Message>(query.queryKey, (message) => message ? message.id === messageId ? { ...message, text: '', attachments: [], deleted: true, pinned: false, replyTo: null }
+      : message.replyTo?.id === messageId ? { ...message, replyTo: { ...message.replyTo, deleted: true, text: '', hasAttachments: false } } : message : undefined);
+    void cache.invalidateQueries({ queryKey: query.queryKey, exact: true });
+  }
+  cache.setQueriesData<InfiniteData<Page<Message>>>({ queryKey: ['message-search', conversationId] }, (current) => current ? {
+    ...current, pages: current.pages.map((page) => ({ ...page, items: page.items.filter((item) => item.id !== messageId).map((message) => message.replyTo?.id === messageId
+      ? { ...message, replyTo: { ...message.replyTo, deleted: true, text: '', hasAttachments: false } } : message) })),
+  } : undefined);
+  void cache.invalidateQueries({ queryKey: ['pins', conversationId] });
   void cache.invalidateQueries({ queryKey: ['message-search', conversationId] });
   void cache.invalidateQueries({ queryKey: historyKey(conversationId) });
   void refreshConversations(cache);

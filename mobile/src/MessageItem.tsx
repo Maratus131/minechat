@@ -42,7 +42,11 @@ function FileView({ file, onPhotoMenu, photoLabel }: { file: Attachment; onPhoto
     {error && <Notice text={error} />}
   </View>;
 }
-export function MessageItem({ message, canDelete = false, deleting = false, onDelete, canEdit = false }: { message: Message; canDelete?: boolean; deleting?: boolean; onDelete?: () => void; canEdit?: boolean }) {
+export function MessageItem({ message, canDelete = false, deleting = false, onDelete, canEdit = false, onReply, onForward, onPin, onOpenMessage, read, onOverlayChange }: {
+  message: Message; canDelete?: boolean; deleting?: boolean; onDelete?: () => void; canEdit?: boolean;
+  onReply?: () => void; onForward?: () => void; onPin?: () => void; onOpenMessage?: (id: number) => void; read?: boolean;
+  onOverlayChange?: (messageId: number, open: boolean) => void;
+}) {
   const { auth, api } = useSession(); const mine = message.sender.id === auth?.user.id;
   const [menu, setMenu] = useState<{ photo?: Attachment } | null>(null);
   const [editing, setEditing] = useState(false);
@@ -50,6 +54,11 @@ export function MessageItem({ message, canDelete = false, deleting = false, onDe
   const [shareError, setShareError] = useState('');
   const photos = message.deleted ? [] : message.attachments.filter((file) => mediaType(file.filename) === 'image');
   const editable = canEdit && mine && !message.attachments.some((file) => isVoiceFile(file.filename));
+  const overlay = menu !== null || editing;
+  useEffect(() => {
+    onOverlayChange?.(message.id, overlay);
+    return () => onOverlayChange?.(message.id, false);
+  }, [message.id, overlay, onOverlayChange]);
   function confirmDelete() {
     if (!canDelete || !onDelete || deleting || message.deleted) return;
     Alert.alert('Удалить сообщение?', 'Его содержимое исчезнет у всех участников.', [
@@ -62,22 +71,32 @@ export function MessageItem({ message, canDelete = false, deleting = false, onDe
   }
   const actions: SheetAction[] = [];
   if (!message.deleted) {
+    if (message.replyTo && onOpenMessage) actions.push({ title: 'Открыть сообщение ответа', onPress: () => onOpenMessage(message.replyTo!.id) });
+    if (onReply) actions.push({ title: 'Ответить', onPress: onReply });
+    if (onForward) actions.push({ title: 'Переслать', onPress: onForward });
+    if (onPin) actions.push({ title: message.pinned ? 'Открепить' : 'Закрепить', onPress: onPin });
     if (editable) actions.push({ title: 'Изменить', onPress: () => setEditing(true) });
     const selectedPhotos = menu?.photo ? photos.filter((photo) => photo.id === menu.photo?.id) : photos;
     selectedPhotos.forEach((file) => actions.push({ title: selectedPhotos.length === 1 ? 'Сохранить / поделиться фото' : `Сохранить фото ${photos.indexOf(file) + 1}`, disabled: sharing, onPress: () => { void savePhoto(file); } }));
     if (canDelete && onDelete) actions.push({ title: 'Удалить', destructive: true, disabled: deleting, onPress: confirmDelete });
   }
-  const hasActions = !message.deleted && (editable || canDelete && !!onDelete || photos.length > 0);
+  const hasActions = !message.deleted && (editable || canDelete && !!onDelete || photos.length > 0 || !!onReply || !!onForward || !!onPin || !!(message.replyTo && onOpenMessage));
   function openMenu() { if (hasActions) setMenu({}); }
   return <View>
     <Pressable accessible={false} onLongPress={hasActions ? openMenu : undefined} style={[styles.bubble, mine ? styles.mine : styles.incoming]}>
       <Pressable accessible accessibilityLabel={`${message.sender.displayName}: ${message.deleted ? 'Сообщение удалено' : message.text || 'Сообщение с вложениями'}`} accessibilityHint={hasActions ? 'Долгое нажатие открывает действия с сообщением' : undefined}
         accessibilityActions={hasActions ? [{ name: 'longpress', label: 'Действия с сообщением' }] : undefined} onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') openMenu(); }} onLongPress={hasActions ? openMenu : undefined}>
         <View style={s.row}><Avatar user={message.sender} size={32} /><Text style={styles.name}>{mine ? auth?.user.displayName : message.sender.displayName}</Text></View>
+        {!message.deleted && !!message.forwardedFrom && <Text style={styles.name}>Переслано от {message.forwardedFrom}</Text>}
+        {!message.deleted && message.pinned && <Text style={styles.name}>Закреплено</Text>}
+        {!message.deleted && message.replyTo && <Pressable accessibilityRole="button" accessibilityLabel="Открыть сообщение, на которое ответили" disabled={!onOpenMessage} onPress={() => onOpenMessage?.(message.replyTo!.id)} style={styles.quote}>
+          <Text style={styles.name}>{message.replyTo.sender.displayName}</Text>
+          <Text style={s.ink} numberOfLines={2}>{message.replyTo.deleted ? 'Сообщение удалено' : message.replyTo.text || (message.replyTo.hasAttachments ? 'Вложение' : 'Сообщение')}</Text>
+        </Pressable>}
         {message.deleted ? <Text style={s.ink}>Сообщение удалено</Text> : !!message.text && <Text selectable={!hasActions} style={s.ink}>{message.text}</Text>}
       </Pressable>
       {!message.deleted && message.attachments.map((file) => <FileView key={file.id} file={file} photoLabel={photos.length > 1 ? `Фото ${photos.indexOf(file) + 1} из ${photos.length}` : 'Фото'} onPhotoMenu={() => setMenu({ photo: file })} />)}
-      <View style={styles.metadata}><Text style={styles.time}>{new Date(message.createdAt).toLocaleString('ru-RU')}{message.editedAt ? ' · изменено' : ''}</Text></View>
+      <View style={styles.metadata}><Text style={styles.time}>{new Date(message.createdAt).toLocaleString('ru-RU')}{message.editedAt ? ' · изменено' : ''}</Text>{mine && read !== undefined && <Text accessibilityLabel={read ? 'Прочитано' : 'Отправлено'} style={styles.time}>{read ? '✓✓' : '✓'}</Text>}</View>
       {sharing && <Text style={s.ink}>Подготовка фото…</Text>}
       {!!shareError && <Notice text={shareError} />}
     </Pressable>
@@ -90,6 +109,7 @@ const styles = StyleSheet.create({
   mine: { backgroundColor: colors.mine, alignSelf: 'flex-end' }, incoming: { backgroundColor: colors.incoming, alignSelf: 'flex-start' },
   name: { color: '#425c24', fontFamily: 'RobotoMono_400Regular', fontSize: 12 }, time: { fontFamily: 'RobotoMono_400Regular', color: '#555c50', fontSize: 10 },
   metadata: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
+  quote: { borderLeftWidth: 3, borderLeftColor: '#678d36', paddingLeft: 8, paddingVertical: 5, marginVertical: 4, backgroundColor: '#c4d2ae' },
   media: { width: 250, maxWidth: '100%', height: 180, backgroundColor: colors.chat }, file: { gap: 6, maxWidth: '100%' },
   shareVoice: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-end', paddingHorizontal: 8 },
   shareVoiceText: { color: '#425c24', fontFamily: 'RobotoMono_400Regular', fontSize: 10 },

@@ -147,3 +147,38 @@ test('Updated events validate editedAt and use the update callback in stream ord
   assert.deepEqual(calls, ['Edited']);
   controller.abort(); await stopped;
 });
+
+test('Pins and read events validate payloads and keep stream callback ordering', async () => {
+  assert.equal(parseRealtimeFrame({ event: 'message.created', data: message }).data.pinned, false);
+  assert.equal(parseRealtimeFrame({ event: 'message.created', data: message }).data.replyTo, null);
+  assert.equal(parseRealtimeFrame({ event: 'message.created', data: message }).data.revision, 0);
+  assert.throws(() => parseRealtimeFrame({ event: 'message.created', data: { ...message, revision: -1 } }));
+  const deletedQuote = parseRealtimeFrame({ event: 'message.created', data: { ...message, replyTo: { id: 2, sender: message.sender, text: 'must not remain', deleted: true, hasAttachments: true, revision: 3 } } }).data.replyTo;
+  assert.equal(deletedQuote.text, ''); assert.equal(deletedQuote.hasAttachments, false);
+  assert.throws(() => parseRealtimeFrame({ event: 'conversation.read', data: { conversationId, userId, lastReadMessageId: -1 } }));
+  assert.throws(() => parseRealtimeFrame({ event: 'conversation.pins', data: { conversationId: 'invalid' } }));
+  const socket = new Socket(), controller = new AbortController(), calls = [];
+  const running = consumeRealtime(async () => socket, controller.signal, async () => {}, () => {}, () => {}, () => {},
+    (id) => calls.push(['pins', id]), (event) => calls.push(['read', event.lastReadMessageId]));
+  const stopped = assert.rejects(running, /остановлено/);
+  await setImmediate(); socket.emit(ready);
+  socket.emit({ event: 'conversation.pins', data: { conversationId } });
+  socket.emit({ event: 'conversation.read', data: { conversationId, userId, lastReadMessageId: 23 } });
+  await setImmediate(); assert.deepEqual(calls, [['pins', conversationId], ['read', 23]]);
+  controller.abort(); await stopped;
+});
+
+test('Pin range recovery finishes before later message callbacks', async () => {
+  const socket = new Socket(), controller = new AbortController(), calls = [];
+  let release;
+  const recovery = new Promise((resolve) => { release = resolve; });
+  const running = consumeRealtime(async () => socket, controller.signal, async () => {}, () => calls.push('message'), () => {}, () => {},
+    async () => { calls.push('pins:start'); await recovery; calls.push('pins:done'); });
+  const stopped = assert.rejects(running, /остановлено/);
+  await setImmediate(); socket.emit(ready);
+  socket.emit({ event: 'conversation.pins', data: { conversationId } });
+  socket.emit({ event: 'message.created', data: message });
+  await setImmediate(); assert.deepEqual(calls, ['pins:start']);
+  release(); await setImmediate(); assert.deepEqual(calls, ['pins:start', 'pins:done', 'message']);
+  controller.abort(); await stopped;
+});

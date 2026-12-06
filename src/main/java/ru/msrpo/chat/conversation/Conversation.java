@@ -25,6 +25,15 @@ public class Conversation {
     @Column(length = 4096) private String lastMessageText;
     @Version private Long version;
     private UUID avatarId;
+    @Column(nullable = false) private long firstReadMessageId;
+    @Column(nullable = false) private long secondReadMessageId;
+    public long lastRead(UUID viewer) { return firstUser.getId().equals(viewer) ? firstReadMessageId : secondReadMessageId; }
+    public long peerLastRead(UUID viewer) { return firstUser.getId().equals(viewer) ? secondReadMessageId : firstReadMessageId; }
+    public boolean markRead(UUID viewer, long id) {
+        if (id <= lastRead(viewer)) return false;
+        if (firstUser.getId().equals(viewer)) firstReadMessageId = id; else secondReadMessageId = id;
+        return true;
+    }
     public void setAvatarId(UUID id) { avatarId = id; }
     public void rename(String title) { if (isChannel()) channelTitle = title; else groupTitle = title; }
     public static Conversation create(ChatUser first, ChatUser second) {

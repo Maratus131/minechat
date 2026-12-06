@@ -13,22 +13,26 @@ import { Button, colors, Notice } from './ui';
 import { IconButton } from './Icon';
 import { ActionSheet } from './ActionSheet';
 import { SelectedMedia } from './SelectedMedia';
+import type { Message } from '../../frontend/src/api/contracts';
 
-export function Composer({ id }: { id: string }) {
+export function Composer({ id, replyTo, onCancelReply }: { id: string; replyTo?: Message | null; onCancelReply?: () => void }) {
   const { api } = useSession(); const cache = useQueryClient();
   const [text, setText] = useState(''); const [files, setFiles] = useState<PickedFile[]>([]);
   const [pickError, setPickError] = useState(''); const [picking, setPicking] = useState(false);
   const [recording, setRecording] = useState(false);
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   const owned = useRef<PickedFile[]>([]); const mounted = useRef(true);
+  const currentReply = useRef(replyTo?.id); currentReply.current = replyTo?.id;
+  const sentReply = useRef<number | undefined>(undefined);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; owned.current.forEach((file) => { void discardFile(file.uri); }); }; }, []);
   function updateFiles(next: PickedFile[]) { owned.current = next; setFiles(next); }
   const send = useMutation({ mutationFn: () => {
     if (!text.trim() && !files.length) throw new Error('Введите текст или выберите файл.');
     if (text.length > 4096) throw new Error('Сообщение должно содержать не более 4096 символов.');
     if (text.includes('\0')) throw new Error('Удалите нулевой символ из текста.');
-    return api.send(id, text, files);
-  }, onSuccess: (message) => { acceptMessage(cache, message); if (mounted.current) { setText(''); files.forEach((file) => { void discardFile(file.uri); }); updateFiles([]); } } });
+    sentReply.current = replyTo?.id;
+    return api.send(id, text, files, undefined, replyTo?.id);
+  }, onSuccess: (message) => { acceptMessage(cache, message); if (mounted.current) { setText(''); files.forEach((file) => { void discardFile(file.uri); }); updateFiles([]); if (currentReply.current === sentReply.current) onCancelReply?.(); } } });
   async function pick(media: boolean) {
     if (files.length >= 5) { setPickError('К сообщению можно прикрепить до 5 файлов.'); return; }
     setPicking(true); setPickError(''); const staged: PickedFile[] = [];
@@ -54,6 +58,9 @@ export function Composer({ id }: { id: string }) {
   }
   const busy = send.isPending || picking || recording;
   return <View style={styles.composer}>
+    {replyTo && <View style={styles.row}><View style={{ flex: 1 }}><Text style={styles.filename}>Ответ: {replyTo.sender.displayName}</Text>
+      <Text style={styles.filename} numberOfLines={2}>{replyTo.deleted ? 'Сообщение удалено' : replyTo.text || 'Вложение'}</Text></View>
+      <IconButton icon="close" label="Отменить ответ" disabled={busy} onPress={() => onCancelReply?.()} /></View>}
     {!!files.length && <ScrollView horizontal style={{ maxHeight: 200 }} keyboardShouldPersistTaps="handled">{files.map((file) => {
       const kind = mediaType(file.name);
       const visual = kind === 'image' || kind === 'video';
