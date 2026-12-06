@@ -1,6 +1,6 @@
 import { combineAbortSignals } from './abort';
 export interface PickedFile { uri: string; name: string; size: number; mimeType?: string }
-import { InvalidResponseError, object, parseAuth, parseChannel, parseChannelMember, parseConversation, parseGroup, parseGroupMember, parseMessage, parsePage, parsePresence, parseProfile, parseUser, type AuthResponse, type CreateChannel, type Credentials, type GroupRole, type Registration } from '../../frontend/src/api/contracts';
+import { InvalidResponseError, object, parseAuth, parseChannel, parseChannelMember, parseConversation, parseGroup, parseGroupMember, parseMessage, parsePage, parsePasswordResetRequest, parsePresence, parseProfile, parseUser, type AuthResponse, type CreateChannel, type Credentials, type GroupRole, type Registration } from '../../frontend/src/api/contracts';
 
 export interface DeviceAuthResponse extends AuthResponse { refreshToken: string; refreshExpiresIn: number }
 export function parseDeviceAuth(value: unknown): DeviceAuthResponse {
@@ -144,7 +144,7 @@ export class ChatApi {
     return { url: item.url, expiresIn: item.expiresIn };
   }, this.post({})); }
   unlinkTelegram() { return this.request('/users/me/telegram', { method: 'DELETE' }, async () => undefined); }
-  requestPasswordReset(username: string) { return this.request('/auth/password-reset/request', this.post({ username }), async () => undefined); }
+  requestPasswordReset(username: string) { return this.json('/auth/password-reset/request', parsePasswordResetRequest, this.post({ username })); }
   confirmPasswordReset(username: string, code: string, password: string) { return this.request('/auth/password-reset/confirm', this.post({ username, code, password }), async () => undefined); }
   updateChat(kind: 'groups' | 'channels', id: string, title: string) {
     return this.json(`/${kind}/${encodeURIComponent(id)}`, (value) => kind === 'groups' ? parseGroup(value) : parseChannel(value),

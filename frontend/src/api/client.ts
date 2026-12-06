@@ -1,6 +1,6 @@
 import { InvalidResponseError, parseAuth, parseChannel, parseChannelMember, parseConversation, parseGroup, parseGroupMember, parseMessage, parsePage, parsePresence, parseProfile, parseUser, type CreateChannel, type Credentials, type GroupRole, type Registration } from './contracts';
 import { cookieMutation } from '../features/auth/cookie-mutations';
-import { parseTelegramLink, parseTelegramStatus } from './contracts';
+import { parsePasswordResetRequest, parseTelegramLink, parseTelegramStatus } from './contracts';
 
 const baseUrl = (import.meta.env?.VITE_API_URL || '/api/v1').replace(/\/$/, '');
 declare global {
@@ -149,8 +149,8 @@ export class ChatApi {
   telegram(signal?: AbortSignal) { return this.json('/users/me/telegram', parseTelegramStatus, { signal }); }
   linkTelegram(signal?: AbortSignal) { return this.json('/users/me/telegram/link', parseTelegramLink, this.post({}, signal)); }
   async unlinkTelegram(signal?: AbortSignal) { await this.request('/users/me/telegram', { method: 'DELETE', signal }); }
-  async requestPasswordReset(username: string, signal?: AbortSignal) {
-    await this.request('/auth/password-reset/request', this.post({ username }, signal));
+  requestPasswordReset(username: string, signal?: AbortSignal) {
+    return this.json('/auth/password-reset/request', parsePasswordResetRequest, this.post({ username }, signal));
   }
   async confirmPasswordReset(username: string, code: string, password: string, signal?: AbortSignal) {
     await this.request('/auth/password-reset/confirm', this.post({ username, code, password }, signal));

@@ -7,12 +7,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.socket.*;
-import org.mockito.ArgumentCaptor;
 import ru.msrpo.chat.realtime.*;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -23,29 +21,29 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(properties = {"app.telegram.bot-token=123:test_token", "app.telegram.bot-username=minechat_test_bot"})
+@SpringBootTest(properties = {"app.telegram.bot-token=123:test_token", "app.telegram.bot-username=minechat_test_bot",
+    "app.telegram.webhook-secret=test_webhook_secret_012345678901234567890123"})
 @AutoConfigureMockMvc @ActiveProfiles("test")
 class TelegramRecoveryTest {
     @Autowired MockMvc mvc;
     @Autowired JsonMapper json;
     @Autowired JdbcTemplate db;
     @Autowired TelegramRecoveryStore store;
-    @Autowired TelegramBotWorker worker;
     @Autowired EventService events;
     @Autowired WebSocketEventService sockets;
-    @MockitoBean TelegramBotClient bot;
     @MockitoSpyBean PasswordEncoder passwords;
     @MockitoSpyBean ru.msrpo.chat.user.UserRepository users;
     @Autowired jakarta.persistence.EntityManager entityManager;
     @Autowired PersistentSessionService sessions;
     private static final java.util.concurrent.atomic.AtomicLong CHAT = new java.util.concurrent.atomic.AtomicLong(800000);
+    private static final String WEBHOOK_SECRET = "test_webhook_secret_012345678901234567890123";
 
     @Test void linkIsPrivateSingleUseUniqueAndCanBeRevoked() throws Exception {
         var account = account(); long chat = CHAT.incrementAndGet();
         String token = link(account);
         assertThat(store.bind(token, chat, -chat, "person")).isFalse();
-        assertThat(store.bind(token, chat, chat, "person")).isTrue();
-        assertThat(store.bind(token, chat, chat, "person")).isFalse();
+        assertThat(webhook(chat, "/start bind_" + token).path("text").asText()).contains("Telegram привязан");
+        assertThat(webhook(chat, "/start bind_" + token).path("text").asText()).contains("Ссылка недействительна");
         mvc.perform(get("/api/v1/users/me/telegram").header("Authorization", bearer(account))).andExpect(status().isOk())
             .andExpect(jsonPath("linked").value(true)).andExpect(jsonPath("username").value("person"));
         var other = account(); assertThat(store.bind(link(other), chat, chat, "person")).isFalse();
@@ -57,8 +55,9 @@ class TelegramRecoveryTest {
         db.update("update telegram_recovery set link_expires_at=? where user_id=?", java.sql.Timestamp.from(Instant.now().minusSeconds(1)), id(account));
         assertThat(store.bind(token, chat, chat, null)).isFalse();
         var group = account(); String groupToken = link(group);
-        worker.handle(json.readTree(json.writeValueAsString(Map.of("chat", Map.of("id", chat, "type", "group"),
-            "from", Map.of("id", chat), "text", "/start bind_" + groupToken))));
+        var result = webhookMessage(Map.of("chat", Map.of("id", chat, "type", "group"),
+            "from", Map.of("id", chat), "text", "/start bind_" + groupToken));
+        assertThat(result.isEmpty()).isTrue();
         assertThat(store.status(id(group)).linked()).isFalse();
     }
     @Test void correctCodeResetsPasswordOnceAndRevokesHttpRefreshWebsocketAndSse() throws Exception {
@@ -77,6 +76,7 @@ class TelegramRecoveryTest {
         verify(revoked).close(CloseStatus.POLICY_VIOLATION);
         assertThatThrownBy(() -> sessions.create(id(account), SessionTokens.hash(SessionTokens.create()), PersistentSession.Kind.WEB, 0)).isInstanceOf(InvalidSessionException.class);
         confirm(account, code, "otherPassword123", 400);
+        assertThat(codeReply(account).path("text").asText()).contains("Нет действующего кода");
         login(account, "password123", 401); login(account, "newPassword123", 200);
         assertThat(db.queryForObject("select count(*) from auth_sessions where user_id=?", Integer.class, id(account))).isEqualTo(1);
         assertThat(db.queryForObject("select code_hash from telegram_recovery where user_id=?", String.class, id(account))).isNull();
@@ -87,6 +87,7 @@ class TelegramRecoveryTest {
         for (int i=0; i<5; i++) confirm(account, wrong, "newPassword123", 400);
         assertThat(db.queryForObject("select attempts from telegram_recovery where user_id=?", Integer.class, id(account))).isEqualTo(5);
         confirm(account, code, "newPassword123", 400); login(account, "password123", 200);
+        assertThat(codeReply(account).path("text").asText()).contains("Нет действующего кода");
     }
     @Test void expiredCodeAndUnlinkedUnknownRequestsAreGenericAndCodeHashIsNotPlaintext() throws Exception {
         var account = linkedAccount(); String code = requestCode(account);
@@ -94,16 +95,50 @@ class TelegramRecoveryTest {
         assertThat(hash).hasSize(64).isNotEqualTo(code);
         db.update("update telegram_recovery set code_expires_at=? where user_id=?", java.sql.Timestamp.from(Instant.now().minusSeconds(1)), id(account));
         confirm(account, code, "newPassword123", 400);
+        assertThat(codeReply(account).path("text").asText()).contains("Нет действующего кода");
         var unlinked = account(); request(unlinked);
         mvc.perform(post("/api/v1/auth/password-reset/request").contentType("application/json").content("{\"username\":\"unknown_account_123\"}"))
-            .andExpect(status().isNoContent());
+            .andExpect(status().isOk()).andExpect(jsonPath("botUrl").value("https://t.me/minechat_test_bot?start=recover"));
     }
     @Test void accountCooldownAndAddressLimitDoNotRevealAccountExistence() throws Exception {
-        var account = linkedAccount(); requestCode(account);
-        long chat = store.status(id(account)).linked() ? db.queryForObject("select chat_id from telegram_recovery where user_id=?", Long.class, id(account)) : 0;
-        request(account); verify(bot, timeout(2000).times(1)).send(eq(chat), contains("Код восстановления"));
+        var account = linkedAccount(); String code = requestCode(account);
+        String oldHash = db.queryForObject("select code_hash from telegram_recovery where user_id=?", String.class, id(account));
+        request(account); assertThat(extractCode(codeReply(account))).isEqualTo(code);
         for (int i=0;i<8;i++) request(account);
+        assertThat(db.queryForObject("select code_hash from telegram_recovery where user_id=?", String.class, id(account))).isEqualTo(oldHash);
         confirm(account, "000000", "newPassword123", 400);
+    }
+    @Test void webhookAuthenticatesBeforeParsingAndBoundsPayloads() throws Exception {
+        mvc.perform(post("/api/v1/telegram/webhook").contentType("application/json").content("{"))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/telegram/webhook").header(TelegramWebhookFilter.HEADER, "incorrect").contentType("application/json").content("{"))
+            .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/telegram/webhook").header(TelegramWebhookFilter.HEADER, WEBHOOK_SECRET).contentType("application/json").content("{"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/telegram/webhook").header(TelegramWebhookFilter.HEADER, WEBHOOK_SECRET).contentType("application/json").content(" ".repeat(65537)))
+            .andExpect(status().is(413));
+        mvc.perform(post("/api/v1/telegram/webhook").header(TelegramWebhookFilter.HEADER, WEBHOOK_SECRET).contentType("application/json").content("{}"))
+            .andExpect(status().isOk()).andExpect(content().json("{}"));
+    }
+    @Test void onlyLinkedPrivateTelegramCanReadStableRequestedCodeWithoutExtendingIt() throws Exception {
+        var account = linkedAccount(); long chat = db.queryForObject("select chat_id from telegram_recovery where user_id=?", Long.class, id(account));
+        assertThat(codeReply(account).path("text").asText()).contains("Нет действующего кода");
+        String code = requestCode(account);
+        var requestedAt = db.queryForObject("select requested_at from telegram_recovery where user_id=?", java.sql.Timestamp.class, id(account));
+        var expiresAt = db.queryForObject("select code_expires_at from telegram_recovery where user_id=?", java.sql.Timestamp.class, id(account));
+        assertThat(requestedAt.toInstant().getNano() % 1_000_000).isZero();
+        assertThat(extractCode(webhook(chat, "/recover"))).isEqualTo(code);
+        assertThat(extractCode(webhook(chat, "/start recover"))).isEqualTo(code);
+        assertThat(extractCode(webhook(chat, "Получить код"))).isEqualTo(code);
+        assertThat(db.queryForObject("select attempts from telegram_recovery where user_id=?", Integer.class, id(account))).isZero();
+        assertThat(db.queryForObject("select code_expires_at from telegram_recovery where user_id=?", java.sql.Timestamp.class, id(account))).isEqualTo(expiresAt);
+        assertThat(webhook(CHAT.incrementAndGet(), "/recover").path("text").asText()).contains("Нет действующего кода");
+        assertThat(webhook(chat, "/start").path("reply_markup").path("keyboard").get(0).get(0).path("text").asText()).isEqualTo("Получить код");
+        for (var message : List.of(
+                Map.of("chat", Map.of("id", chat, "type", "group"), "from", Map.of("id", chat), "text", "/recover"),
+                Map.of("chat", Map.of("id", chat, "type", "private"), "from", Map.of("id", chat + 1), "text", "/recover"),
+                Map.of("chat", Map.of("id", chat, "type", "private"), "from", Map.of("id", chat, "is_bot", true), "text", "/recover")))
+            assertThat(webhookMessage(message).isEmpty()).isTrue();
     }
     @Test void passwordResetCannotBeUndoneByAnAlreadyRunningOldPasswordLogin() throws Exception {
         var account = linkedAccount(); String code = requestCode(account);
@@ -152,13 +187,20 @@ class TelegramRecoveryTest {
         assertThat(value.path("expiresIn").asLong()).isEqualTo(600); return value.path("url").asText().split("bind_",2)[1];
     }
     String requestCode(JsonNode account) throws Exception {
-        request(account); long chat = db.queryForObject("select chat_id from telegram_recovery where user_id=?", Long.class, id(account));
-        var sent = ArgumentCaptor.forClass(String.class); verify(bot, timeout(2000)).send(eq(chat), sent.capture());
-        var matcher = java.util.regex.Pattern.compile("Код восстановления Minechat: ([0-9]{6})").matcher(sent.getValue());
+        request(account); return extractCode(codeReply(account));
+    }
+    JsonNode codeReply(JsonNode account) throws Exception { long chat = db.queryForObject("select chat_id from telegram_recovery where user_id=?", Long.class, id(account)); return webhook(chat, "Получить код"); }
+    static String extractCode(JsonNode reply) {
+        var matcher = java.util.regex.Pattern.compile("Код восстановления Minechat: ([0-9]{6})").matcher(reply.path("text").asText());
         assertThat(matcher.find()).isTrue(); return matcher.group(1);
     }
+    JsonNode webhook(long chat, String text) throws Exception { return webhookMessage(Map.of("chat", Map.of("id", chat, "type", "private"), "from", Map.of("id", chat, "is_bot", false, "username", "person"), "text", text)); }
+    JsonNode webhookMessage(Map<String, ?> message) throws Exception { return json.readTree(mvc.perform(post("/api/v1/telegram/webhook").header(TelegramWebhookFilter.HEADER, WEBHOOK_SECRET)
+        .contentType("application/json").content(json.writeValueAsString(Map.of("update_id", CHAT.incrementAndGet(), "message", message))))
+        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()); }
     void request(JsonNode account) throws Exception { mvc.perform(post("/api/v1/auth/password-reset/request").with(http -> { http.setRemoteAddr(id(account).toString()); return http; })
-        .contentType("application/json").content(json.writeValueAsString(Map.of("username", account.path("user").path("username").asText())))).andExpect(status().isNoContent()); }
+        .contentType("application/json").content(json.writeValueAsString(Map.of("username", account.path("user").path("username").asText()))))
+        .andExpect(status().isOk()).andExpect(jsonPath("botUrl").value("https://t.me/minechat_test_bot?start=recover")); }
     void confirm(JsonNode account, String code, String password, int status) throws Exception { mvc.perform(post("/api/v1/auth/password-reset/confirm")
         .with(http -> { http.setRemoteAddr(id(account).toString()); return http; }).contentType("application/json").content(json.writeValueAsString(Map.of("username",
             account.path("user").path("username").asText(), "code", code, "password", password)))).andExpect(status().is(status)); }

@@ -11,8 +11,10 @@ public class TelegramRecoveryService {
     private final TelegramRecoveryStore store;
     private final RecoveryRateLimiter limits;
     private final PasswordEncoder passwords;
-    public void request(TelegramDtos.Request request, String address) {
+    private final ru.msrpo.chat.config.TelegramProperties properties;
+    public TelegramDtos.RecoveryRequested request(TelegramDtos.Request request, String address) {
         if (limits.allow("request:" + address, 5)) store.request(request.username());
+        return new TelegramDtos.RecoveryRequested(properties.available() ? "https://t.me/" + properties.botUsername() + "?start=recover" : null);
     }
     public void confirm(TelegramDtos.Confirm request, String address) {
         if (!limits.allow("confirm:" + address, 20)) throw invalid();

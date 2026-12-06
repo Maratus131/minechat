@@ -34,7 +34,7 @@ app:
   telegram:
     bot-token: ${TELEGRAM_BOT_TOKEN:}
     bot-username: ${TELEGRAM_BOT_USERNAME:}
-    read-timeout: 30s
+    webhook-secret: ${TELEGRAM_WEBHOOK_SECRET:}
   auth:
     session-ttl: 30d
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
