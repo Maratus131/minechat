@@ -76,7 +76,7 @@
 .channelActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); }
 .channelActions button { min-height: 36px; padding: 8px 10px; font-size: 9px; }
 .readOnly { flex: none; text-align: center; font-size: 11px; line-height: 1.8; padding: 14px 10px; color: var(--muted); }
-.channelPosts { width: min(100%, 680px); margin-inline: auto; gap: 24px; }
+.channelPosts { width: min(100%, 680px); margin-inline: 0; gap: 24px; }
 .channelPosts .bubble { max-width: 100%; min-width: min(100%, 250px); }
 .channelPosts .message { gap: 6px; }
 .channelPosts .mediaGroup { width: min(100%, 600px); }
