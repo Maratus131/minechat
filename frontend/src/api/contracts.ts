@@ -25,6 +25,7 @@ export interface Conversation {
   lastActivityAt: string;
 }
 export interface Channel {
+  avatarId: string | null;
   id: string; username: string; title: string; description: string; owner: User;
   subscribed: boolean; subscriberCount: number; lastMessageId: number | null;
   lastMessageText: string | null; lastActivityAt: string;
@@ -32,6 +33,7 @@ export interface Channel {
 }
 export type GroupRole = 'OWNER' | 'ADMIN' | 'MEMBER' | 'READER';
 export interface Group {
+  avatarId: string | null;
   id: string; title: string; owner: User; viewerRole: GroupRole; memberCount: number;
   lastMessageId: number | null; lastMessageText: string | null; lastActivityAt: string;
 }
@@ -42,6 +44,22 @@ export interface Page<T> { items: T[]; hasMore: boolean }
 export interface AuthResponse { accessToken: string; tokenType: string; expiresIn: number; user: User }
 export interface Credentials { username: string; password: string }
 export interface Registration extends Credentials { displayName: string }
+export interface TelegramStatus { available: boolean; linked: boolean; username: string | null }
+export interface TelegramLink { url: string; expiresIn: number }
+export function parseTelegramStatus(value: unknown): TelegramStatus {
+  const item = object(value);
+  if (typeof item.available !== 'boolean' || typeof item.linked !== 'boolean') throw new InvalidResponseError();
+  return { available: item.available, linked: item.linked, username: item.username == null ? null : string(item.username) };
+}
+export function parseTelegramLink(value: unknown): TelegramLink {
+  const item = object(value);
+  const url = new URL(string(item.url));
+  const keys: string[] = []; url.searchParams.forEach((_value, key) => keys.push(key));
+  if (url.protocol !== 'https:' || url.hostname !== 't.me' || url.port || url.username || url.password || url.hash
+    || !/^\/[A-Za-z0-9_]{5,32}$/.test(url.pathname) || keys.join(',') !== 'start'
+    || !/^[A-Za-z0-9_-]{1,64}$/.test(url.searchParams.get('start') ?? '')) throw new InvalidResponseError();
+  return { url: url.href, expiresIn: integer(item.expiresIn) };
+}
 
 export class InvalidResponseError extends Error {
   constructor() { super('Сервер вернул некорректный ответ. Повторите запрос.'); }
@@ -110,6 +128,7 @@ export function parseChannel(value: unknown): Channel {
   const item = object(value);
   if (typeof item.subscribed !== 'boolean') throw new InvalidResponseError();
   return { id: uuid(item.id), username: string(item.username), title: string(item.title), description: string(item.description),
+    avatarId: item.avatarId == null ? null : uuid(item.avatarId),
     owner: parseUser(item.owner), subscribed: item.subscribed, subscriberCount: integer(item.subscriberCount),
     viewerRole: item.viewerRole === null ? null : oneOf(item.viewerRole, ['OWNER', 'ADMIN', 'SUBSCRIBER'] as const),
     lastMessageId: item.lastMessageId === null ? null : integer(item.lastMessageId),
@@ -118,6 +137,7 @@ export function parseChannel(value: unknown): Channel {
 export function parseGroup(value: unknown): Group {
   const item = object(value);
   return { id: uuid(item.id), title: string(item.title), owner: parseUser(item.owner),
+    avatarId: item.avatarId == null ? null : uuid(item.avatarId),
     viewerRole: oneOf(item.viewerRole, ['OWNER', 'ADMIN', 'MEMBER', 'READER'] as const), memberCount: integer(item.memberCount),
     lastMessageId: item.lastMessageId === null ? null : integer(item.lastMessageId),
     lastMessageText: item.lastMessageText === null ? null : string(item.lastMessageText), lastActivityAt: date(item.lastActivityAt) };

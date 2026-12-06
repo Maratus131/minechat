@@ -5,11 +5,13 @@ import { Brand } from '../../shared/ui';
 import { useAuth } from './Session';
 import { validateCredentials } from './validation';
 import styles from './AuthPage.module.css';
+import { PasswordReset } from './PasswordReset';
 
 export function AuthPage({ register = false }: { register?: boolean }) {
   const { session, signIn, prepareSignIn, notice } = useAuth();
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const [reset, setReset] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
   if (session) return <Navigate to="/chats" replace />;
@@ -42,6 +44,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   return <main className={styles.page}>
     <Link to="/login" className={styles.brandLink} aria-label="Minechat, вход"><Brand /></Link>
     <section className={styles.panel} aria-labelledby="auth-title">
+      {reset ? <PasswordReset onBack={() => setReset(false)} /> : <>
       <h1 id="auth-title">{register ? 'Новый игрок' : 'Вход в чат'}</h1>
       <p className={styles.intro}>{register ? 'Создайте аккаунт и начните личную переписку.' : 'Ваши друзья и разговоры ждут вас.'}</p>
       {notice && <p className={styles.notice} role="status">{notice}</p>}
@@ -53,7 +56,9 @@ export function AuthPage({ register = false }: { register?: boolean }) {
         {error && <p className={styles.error} role="alert">{error}</p>}
         <button className="primary" disabled={pending} type="submit">{pending ? 'Подождите…' : register ? 'Создать аккаунт' : 'Войти'}</button>
       </form>
+      {!register && <p className={styles.switch}><button type="button" disabled={pending} onClick={() => setReset(true)}>Забыли пароль?</button></p>}
       <p className={styles.switch}>{register ? 'Уже есть аккаунт?' : 'Впервые здесь?'} <Link to={register ? '/login' : '/register'}>{register ? 'Войти' : 'Зарегистрироваться'}</Link></p>
+      </>}
     </section>
     <p className={styles.footnote}>Личные сообщения · Текст и файлы</p>
   </main>;

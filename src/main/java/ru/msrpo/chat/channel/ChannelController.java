@@ -3,18 +3,35 @@ package ru.msrpo.chat.channel;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import ru.msrpo.chat.auth.ChatPrincipal;
 import ru.msrpo.chat.common.ItemsResponse;
 import java.util.UUID;
+import org.springframework.web.multipart.MultipartFile;
+import ru.msrpo.chat.conversation.UpdateConversationRequest;
 
 @RestController
 @RequestMapping("/api/v1/channels")
 @RequiredArgsConstructor
 public class ChannelController {
     private final ChannelService channels;
+
+    @PutMapping("/{id}") @Operation(summary = "Изменить название канала (владелец или администратор)")
+    public ChannelResponse update(@PathVariable UUID id, @AuthenticationPrincipal ChatPrincipal viewer,
+            @Valid @RequestBody UpdateConversationRequest request) { return channels.update(id, viewer.id(), request); }
+    @PostMapping(value = "/{id}/avatar", consumes = "multipart/form-data") @Operation(summary = "Установить картинку канала JPEG/PNG до 5 МиБ")
+    public ChannelResponse uploadAvatar(@PathVariable UUID id, @AuthenticationPrincipal ChatPrincipal viewer,
+            @RequestPart("file") MultipartFile file) { return channels.replaceAvatar(id, viewer.id(), file); }
+    @DeleteMapping("/{id}/avatar") @Operation(summary = "Удалить картинку канала")
+    public ChannelResponse deleteAvatar(@PathVariable UUID id, @AuthenticationPrincipal ChatPrincipal viewer) { return channels.deleteAvatar(id, viewer.id()); }
+    @GetMapping("/{id}/avatar") @Operation(summary = "Получить картинку канала")
+    public ResponseEntity<byte[]> avatar(@PathVariable UUID id, @AuthenticationPrincipal ChatPrincipal viewer) {
+        var image = channels.avatar(id, viewer.id());
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(image.mimeType()))
+            .header("X-Content-Type-Options", "nosniff").cacheControl(CacheControl.noStore()).body(image.content());
+    }
 
     @GetMapping
     @Operation(summary = "Мои подписки на публичные каналы, сначала недавно активные")

@@ -66,11 +66,11 @@ public class WebSocketEventService {
             } catch (JwtException | IllegalArgumentException | tools.jackson.core.JacksonException error) {
                 close(id, CloseStatus.POLICY_VIOLATION); return;
             }
-            // Storage failures remain server errors rather than being reported as invalid credentials.
-            if (!users.findById(principal.id()).map(user -> user.isEnabled()).orElse(false)) {
-                close(id, CloseStatus.POLICY_VIOLATION); return;
-            }
             synchronized (connections) {
+                // Serialize authentication with password-reset disconnection, including an in-flight handshake.
+                if (!users.findById(principal.id()).map(user -> user.isEnabled() && user.getAuthVersion() == principal.authVersion()).orElse(false)) {
+                    close(id, CloseStatus.POLICY_VIOLATION); return;
+                }
                 long count = connections.values().stream().filter(client -> client.principal != null
                     && client.principal.id().equals(principal.id()) && client.principal.expiresAt().isAfter(clock.instant())).count();
                 if (count >= MAX_CONNECTIONS || connections.get(id) != connection || !connection.session.isOpen()) {
@@ -120,6 +120,11 @@ public class WebSocketEventService {
     }
 
     public void remove(String id) { connections.remove(id); }
+    public void disconnectUser(UUID user) {
+        synchronized (connections) {
+            connections.forEach((id, client) -> { if (client.principal != null && client.principal.id().equals(user)) close(id, CloseStatus.POLICY_VIOLATION); });
+        }
+    }
     public void close(String id, CloseStatus status) {
         var client = connections.remove(id);
         if (client == null) return;

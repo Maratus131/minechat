@@ -76,7 +76,7 @@ export class ChatApi {
   async request<T>(path: string, options: RequestInit, consume: (response: Response) => Promise<T>): Promise<T> {
     assertApiUrl();
     const headers = new Headers(options.headers);
-    const deviceAuthentication = path.startsWith('/auth/device/');
+    const deviceAuthentication = path.startsWith('/auth/');
     if (this.token && !deviceAuthentication) headers.set('Authorization', `Bearer ${this.token}`);
     const combined = options.signal ? combineAbortSignals(options.signal, this.lifetime.signal) : undefined;
     const signal = combined?.signal ?? this.lifetime.signal;
@@ -131,6 +131,33 @@ export class ChatApi {
     return this.request('/auth/device/logout', this.post({ refreshToken }, signal), async () => undefined);
   }
   me(signal?: AbortSignal) { return this.json('/users/me', parseProfile, { signal }); }
+  telegram(signal?: AbortSignal) { return this.json('/users/me/telegram', (value) => {
+    const item = object(value);
+    if (typeof item.available !== 'boolean' || typeof item.linked !== 'boolean' || !(item.username === null || typeof item.username === 'string')) throw new InvalidResponseError();
+    return { available: item.available, linked: item.linked, username: item.username as string | null };
+  }, { signal }); }
+  linkTelegram() { return this.json('/users/me/telegram/link', (value) => {
+    const item = object(value);
+    if (typeof item.url !== 'string' || typeof item.expiresIn !== 'number') throw new InvalidResponseError();
+    const url = new URL(item.url);
+    if (url.protocol !== 'https:' || url.hostname !== 't.me' || url.username || url.password) throw new InvalidResponseError();
+    return { url: item.url, expiresIn: item.expiresIn };
+  }, this.post({})); }
+  unlinkTelegram() { return this.request('/users/me/telegram', { method: 'DELETE' }, async () => undefined); }
+  requestPasswordReset(username: string) { return this.request('/auth/password-reset/request', this.post({ username }), async () => undefined); }
+  confirmPasswordReset(username: string, code: string, password: string) { return this.request('/auth/password-reset/confirm', this.post({ username, code, password }), async () => undefined); }
+  updateChat(kind: 'groups' | 'channels', id: string, title: string) {
+    return this.json(`/${kind}/${encodeURIComponent(id)}`, (value) => kind === 'groups' ? parseGroup(value) : parseChannel(value),
+      { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }) });
+  }
+  setChatAvatar(kind: 'groups' | 'channels', id: string, file: PickedFile) {
+    const body = new FormData();
+    body.append('file', { uri: file.uri, name: file.name, type: file.mimeType || 'image/jpeg' } as unknown as Blob);
+    return this.json(`/${kind}/${encodeURIComponent(id)}/avatar`, (value) => kind === 'groups' ? parseGroup(value) : parseChannel(value), { method: 'POST', body });
+  }
+  removeChatAvatar(kind: 'groups' | 'channels', id: string) {
+    return this.json(`/${kind}/${encodeURIComponent(id)}/avatar`, (value) => kind === 'groups' ? parseGroup(value) : parseChannel(value), { method: 'DELETE' });
+  }
   updateProfile(displayName: string, birthDate: string | null) {
     return this.json('/users/me', parseProfile, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ displayName, birthDate }) });
   }

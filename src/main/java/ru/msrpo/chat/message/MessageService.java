@@ -59,6 +59,9 @@ public class MessageService {
         if (text.length() > 4096) throw ApiException.badRequest("Не более 4096 символов в сообщении");
         if (body.indexOf('\0') >= 0) throw ApiException.badRequest("Текст не должен содержать нулевой символ");
         var files = attachmentRepository.metadata(List.of(messageId));
+        if (files.stream().anyMatch(file -> file.filename().startsWith("voice-")
+                && file.filename().toLowerCase(Locale.ROOT).matches(".*\\.(weba|webm|m4a|ogg|mp3|wav|aac)$")))
+            throw ApiException.badRequest("Голосовое сообщение нельзя редактировать");
         if (body.isBlank() && files.isEmpty()) throw ApiException.badRequest("Добавьте текст или вложение");
         message.edit(body);
         if (Objects.equals(conversation.getLastMessageId(), messageId)) conversation.replaceLastMessage(messageId, body);

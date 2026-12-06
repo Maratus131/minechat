@@ -3,18 +3,35 @@ package ru.msrpo.chat.group;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import ru.msrpo.chat.auth.ChatPrincipal;
 import ru.msrpo.chat.common.ItemsResponse;
 import java.util.UUID;
+import org.springframework.web.multipart.MultipartFile;
+import ru.msrpo.chat.conversation.UpdateConversationRequest;
 
 @RestController
 @RequestMapping("/api/v1/groups")
 @RequiredArgsConstructor
 public class GroupController {
     private final GroupService groups;
+
+    @PutMapping("/{id}") @Operation(summary = "Изменить название группы (владелец или администратор)")
+    public GroupResponse update(@PathVariable UUID id, @AuthenticationPrincipal ChatPrincipal viewer,
+            @Valid @RequestBody UpdateConversationRequest request) { return groups.update(id, viewer.id(), request); }
+    @PostMapping(value = "/{id}/avatar", consumes = "multipart/form-data") @Operation(summary = "Установить картинку группы JPEG/PNG до 5 МиБ")
+    public GroupResponse uploadAvatar(@PathVariable UUID id, @AuthenticationPrincipal ChatPrincipal viewer,
+            @RequestPart("file") MultipartFile file) { return groups.replaceAvatar(id, viewer.id(), file); }
+    @DeleteMapping("/{id}/avatar") @Operation(summary = "Удалить картинку группы")
+    public GroupResponse deleteAvatar(@PathVariable UUID id, @AuthenticationPrincipal ChatPrincipal viewer) { return groups.deleteAvatar(id, viewer.id()); }
+    @GetMapping("/{id}/avatar") @Operation(summary = "Получить картинку группы (для участников)")
+    public ResponseEntity<byte[]> avatar(@PathVariable UUID id, @AuthenticationPrincipal ChatPrincipal viewer) {
+        var image = groups.avatar(id, viewer.id());
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(image.mimeType()))
+            .header("X-Content-Type-Options", "nosniff").cacheControl(CacheControl.noStore()).body(image.content());
+    }
 
     @GetMapping @Operation(summary = "Мои групповые чаты")
     public ItemsResponse<GroupResponse> list(@AuthenticationPrincipal ChatPrincipal viewer,

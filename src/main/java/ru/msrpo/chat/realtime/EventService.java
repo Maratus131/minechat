@@ -18,12 +18,14 @@ public class EventService {
     private final ConcurrentHashMap<UUID, CopyOnWriteArrayList<Connection>> connections = new ConcurrentHashMap<>();
     private final Clock clock;
     private final WebSocketEventService sockets;
+    private final ru.msrpo.chat.user.UserRepository users;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public EventService(WebSocketEventService sockets) { this(Clock.systemUTC(), sockets); }
+    public EventService(WebSocketEventService sockets, ru.msrpo.chat.user.UserRepository users) { this(Clock.systemUTC(), sockets, users); }
     public EventService() { this(Clock.systemUTC(), null); }
     EventService(Clock clock) { this(clock, null); }
-    private EventService(Clock clock, WebSocketEventService sockets) { this.clock = clock; this.sockets = sockets; }
+    private EventService(Clock clock, WebSocketEventService sockets) { this(clock, sockets, null); }
+    private EventService(Clock clock, WebSocketEventService sockets, ru.msrpo.chat.user.UserRepository users) { this.clock = clock; this.sockets = sockets; this.users = users; }
 
     public boolean isOnline(UUID user) {
         var clients = connections.get(user);
@@ -31,17 +33,29 @@ public class EventService {
         return (clients != null && clients.stream().anyMatch(client -> client.expiresAt().isAfter(now)))
             || (sockets != null && sockets.isOnline(user));
     }
+    @TransactionalEventListener
+    public void passwordReset(ru.msrpo.chat.auth.PasswordReset event) {
+        if (sockets != null) sockets.disconnectUser(event.userId());
+        synchronized (connections) {
+            var clients = connections.remove(event.userId());
+            if (clients != null) clients.forEach(client -> client.emitter().complete());
+        }
+    }
 
     public SseEmitter subscribe(ChatPrincipal viewer) {
         long timeout = Duration.between(clock.instant(), viewer.expiresAt()).toMillis();
         if (timeout <= 0) throw new ApiException(HttpStatus.UNAUTHORIZED, "Токен истёк");
         var emitter = new SseEmitter(timeout);
         var connection = new Connection(emitter, viewer.expiresAt());
+        synchronized (connections) {
+        if (users != null && !users.findById(viewer.id()).map(user -> user.isEnabled() && user.getAuthVersion() == viewer.authVersion()).orElse(false))
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Сеанс завершён");
         connections.compute(viewer.id(), (id, current) -> {
             var list = current == null ? new CopyOnWriteArrayList<Connection>() : current;
             if (list.size() >= 5) throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Не более 5 подключений к событиям");
             list.add(connection); return list;
         });
+        }
         emitter.onCompletion(() -> remove(viewer.id(), connection));
         emitter.onTimeout(() -> { remove(viewer.id(), connection); emitter.complete(); });
         emitter.onError(error -> remove(viewer.id(), connection));

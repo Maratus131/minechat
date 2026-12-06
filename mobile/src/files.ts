@@ -8,6 +8,7 @@ const directory = () => `${rootDirectory}${generation}/`;
 let generation = 0;
 const downloads = new Set<FS.DownloadResumable>();
 const pending = new Map<string, Promise<string>>();
+export const isVoiceFile = (name: string) => name.startsWith('voice-') && /\.(m4a|weba|webm|ogg|mp3|wav|aac)$/i.test(name);
 export const mediaType = (name: string): 'image' | 'video' | 'audio' | undefined => {
   const ext = name.split('.').pop()?.toLowerCase() ?? '';
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp'].includes(ext)) return 'image';
@@ -49,10 +50,16 @@ export function downloadFile(api: ChatApi, file: Attachment): Promise<string> {
   return promise;
 }
 export function downloadAvatar(api: ChatApi, user: User): Promise<string> {
+  return downloadImage(api, `/users/${encodeURIComponent(user.id)}/avatar`, user.avatarId);
+}
+export function downloadChatAvatar(api: ChatApi, kind: 'groups' | 'channels', id: string, avatarId: string | null): Promise<string> {
+  return downloadImage(api, `/${kind}/${encodeURIComponent(id)}/avatar`, avatarId);
+}
+function downloadImage(api: ChatApi, path: string, avatarId: string | null): Promise<string> {
   assertApiUrl();
-  if (!user.avatarId) return Promise.reject(new Error('Аватар не установлен.'));
+  if (!avatarId) return Promise.reject(new Error('Аватар не установлен.'));
   if (api.disposed) return Promise.reject(new Error('Сеанс завершён.'));
-  const key = `${generation}:avatar:${user.avatarId}`;
+  const key = `${generation}:avatar:${path}:${avatarId}`;
   const existing = pending.get(key);
   if (existing) return existing;
   const current = generation;
@@ -60,8 +67,8 @@ export function downloadAvatar(api: ChatApi, user: User): Promise<string> {
     const targetDirectory = directory();
     await FS.makeDirectoryAsync(targetDirectory, { intermediates: true });
     if (current !== generation || api.disposed) throw new Error('Сеанс завершён.');
-    const temporary = `${targetDirectory}${user.avatarId}.download`;
-    const download = FS.createDownloadResumable(`${baseUrl}/users/${encodeURIComponent(user.id)}/avatar`, temporary,
+    const temporary = `${targetDirectory}${avatarId}.download`;
+    const download = FS.createDownloadResumable(`${baseUrl}${path}`, temporary,
       { headers: { Authorization: `Bearer ${api.token}` } });
     downloads.add(download);
     try {
@@ -73,7 +80,7 @@ export function downloadAvatar(api: ChatApi, user: User): Promise<string> {
       }
       const contentType = (result.mimeType || Object.entries(result.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1])?.split(';')[0]?.trim().toLowerCase();
       if (contentType !== 'image/jpeg' && contentType !== 'image/png') throw new Error('Неподдерживаемый формат аватара.');
-      const uri = `${targetDirectory}${user.avatarId}.${contentType === 'image/png' ? 'png' : 'jpg'}`;
+      const uri = `${targetDirectory}${avatarId}.${contentType === 'image/png' ? 'png' : 'jpg'}`;
       await FS.moveAsync({ from: temporary, to: uri });
       if (current !== generation || api.disposed) { await FS.deleteAsync(uri, { idempotent: true }); throw new Error('Сеанс завершён.'); }
       return uri;

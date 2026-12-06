@@ -116,6 +116,11 @@ export async function createAppHandler(rendererDirectory: string, upstream: stri
         if (url.search || !deviceAuth) return problem(503, 'Сохранение входа недоступно.');
         return deviceAuth(request, authAction);
       }
+      if (/^\/api\/v1\/auth\/password-reset\/(request|confirm)$/.test(pathname)) {
+        if (request.method !== 'POST' || url.search) return problem(405, 'Этот метод не поддерживается.');
+        const headers = new Headers(request.headers); headers.delete('authorization'); headers.delete('cookie');
+        return proxyApi(new Request(request, { headers }), url, upstream, lifetime);
+      }
       if (pathname === '/api/v1/auth' || pathname.startsWith('/api/v1/auth/')) return problem(403, 'Этот адрес недоступен.');
       return proxyApi(request, url, upstream, lifetime);
     }

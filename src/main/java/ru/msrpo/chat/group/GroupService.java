@@ -18,6 +18,21 @@ public class GroupService {
     private final ConversationRepository conversations;
     private final GroupMemberRepository members;
     private final UserRepository users;
+    private final ConversationSettingsService settings;
+
+    @Transactional
+    public GroupResponse update(UUID id, UUID viewer, UpdateConversationRequest request) {
+        settings.rename(id, viewer, false, request.title()); return get(id, viewer);
+    }
+    @Transactional
+    public GroupResponse replaceAvatar(UUID id, UUID viewer, org.springframework.web.multipart.MultipartFile file) {
+        settings.replace(id, viewer, false, file); return get(id, viewer);
+    }
+    @Transactional
+    public GroupResponse deleteAvatar(UUID id, UUID viewer) {
+        settings.delete(id, viewer, false); return get(id, viewer);
+    }
+    public ConversationSettingsService.AvatarBytes avatar(UUID id, UUID viewer) { return settings.avatar(id, viewer, false); }
 
     @Transactional
     public GroupResponse create(UUID viewer, CreateGroupRequest request) {

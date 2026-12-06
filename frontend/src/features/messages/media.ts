@@ -8,6 +8,7 @@ const mediaTypes: Record<string, { kind: 'image' | 'video' | 'audio'; mime: stri
 };
 export function mediaType(filename: string) {
   const extension = filename.split('.').at(-1)?.toLowerCase() ?? '';
+  if (filename.startsWith('voice-') && extension === 'webm') return mediaTypes.weba;
   return Object.hasOwn(mediaTypes, extension) ? mediaTypes[extension] : undefined;
 }
 

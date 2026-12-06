@@ -1,5 +1,6 @@
 import { InvalidResponseError, parseAuth, parseChannel, parseChannelMember, parseConversation, parseGroup, parseGroupMember, parseMessage, parsePage, parsePresence, parseProfile, parseUser, type CreateChannel, type Credentials, type GroupRole, type Registration } from './contracts';
 import { cookieMutation } from '../features/auth/cookie-mutations';
+import { parseTelegramLink, parseTelegramStatus } from './contracts';
 
 const baseUrl = (import.meta.env?.VITE_API_URL || '/api/v1').replace(/\/$/, '');
 declare global {
@@ -9,6 +10,7 @@ declare global {
     notify: (notification: { recipientId: string; messageId: number; conversationId: string; title: string; url: string }) => Promise<boolean>;
     onNotificationOpen: (callback: (url: string) => void) => () => void;
     getSessionPersistence: () => Promise<'encrypted' | 'memory'>;
+    openTelegram: (url: string) => Promise<void>;
   } }
 }
 
@@ -97,7 +99,7 @@ export class ChatApi {
 
   async request(path: string, options: RequestInit = {}): Promise<Response> {
     const headers = new Headers(options.headers);
-    const anonymousAuth = /^\/auth\/(?:login|register|refresh|logout)$/.test(path);
+    const anonymousAuth = /^\/auth\/(?:login|register|refresh|logout|password-reset\/(?:request|confirm))$/.test(path);
     const accessToken = this.token;
     if (accessToken && !anonymousAuth) headers.set('Authorization', `Bearer ${accessToken}`);
     if (anonymousAuth) headers.delete('Authorization');
@@ -107,7 +109,7 @@ export class ChatApi {
     let response: Response;
     try {
       const operation = () => fetch(`${baseUrl}${path}`, { ...options, headers, signal });
-      const mutatesCookie = anonymousAuth && path !== '/auth/refresh' && window.location.protocol !== 'minechat:';
+      const mutatesCookie = /^\/auth\/(?:login|register|logout)$/.test(path) && window.location.protocol !== 'minechat:';
       response = mutatesCookie ? await cookieMutation(new URL(baseUrl, window.location.href).href, signal, operation, navigator.locks) : await operation();
     }
     catch (error) {
@@ -144,6 +146,31 @@ export class ChatApi {
   refresh(signal?: AbortSignal) { return this.json('/auth/refresh', parseAuth, { ...this.post({}, signal), credentials: 'include' }); }
   async logout(signal?: AbortSignal) { await this.request('/auth/logout', { ...this.post({}, signal), credentials: 'include' }); }
   me(signal?: AbortSignal) { return this.json('/users/me', parseProfile, { signal }); }
+  telegram(signal?: AbortSignal) { return this.json('/users/me/telegram', parseTelegramStatus, { signal }); }
+  linkTelegram(signal?: AbortSignal) { return this.json('/users/me/telegram/link', parseTelegramLink, this.post({}, signal)); }
+  async unlinkTelegram(signal?: AbortSignal) { await this.request('/users/me/telegram', { method: 'DELETE', signal }); }
+  async requestPasswordReset(username: string, signal?: AbortSignal) {
+    await this.request('/auth/password-reset/request', this.post({ username }, signal));
+  }
+  async confirmPasswordReset(username: string, code: string, password: string, signal?: AbortSignal) {
+    await this.request('/auth/password-reset/confirm', this.post({ username, code, password }, signal));
+  }
+  async roomAvatar(kind: 'groups' | 'channels', id: string, signal?: AbortSignal) {
+    return (await this.request(`/${kind}/${encodeURIComponent(id)}/avatar`, { signal })).blob();
+  }
+  updateChannel(id: string, title: string, signal?: AbortSignal) {
+    return this.json(`/channels/${encodeURIComponent(id)}`, parseChannel, { ...this.post({ title }, signal), method: 'PUT' });
+  }
+  updateGroup(id: string, title: string, signal?: AbortSignal) {
+    return this.json(`/groups/${encodeURIComponent(id)}`, parseGroup, { ...this.post({ title }, signal), method: 'PUT' });
+  }
+  roomAvatarChange(kind: 'groups' | 'channels', id: string, file: File | null, signal?: AbortSignal) {
+    const body = new FormData();
+    if (file) body.append('file', file);
+    const options = { method: file ? 'POST' : 'DELETE', ...(file ? { body } : {}), signal };
+    return kind === 'groups' ? this.json(`/groups/${encodeURIComponent(id)}/avatar`, parseGroup, options)
+      : this.json(`/channels/${encodeURIComponent(id)}/avatar`, parseChannel, options);
+  }
   updateProfile(displayName: string, birthDate: string | null, signal?: AbortSignal) {
     return this.json('/users/me', parseProfile, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ displayName, birthDate }), signal });
   }

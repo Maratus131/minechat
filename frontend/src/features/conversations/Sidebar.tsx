@@ -1,6 +1,7 @@
+import { RoomAvatar } from './RoomAvatar';
 import { Link, useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Avatar, ErrorNotice, formatTime } from '../../shared/ui';
+import { ErrorNotice, formatTime } from '../../shared/ui';
 import { UserAvatar } from '../profile/UserAvatar';
 import { useChannels } from '../channels/queries';
 import { useGroups } from '../groups/queries';
@@ -34,7 +35,7 @@ export function Sidebar({ filter, people = false, suffix = '' }: { filter: ChatF
     {!pending && !items.length && !queries.some((query) => query.isError) && <p className={styles.emptyList}>{people ? 'Здесь появятся ваши собеседники.' : filter === 'channels' ? 'Подписок пока нет. Найдите канал через поиск.' : filter === 'groups' ? 'Групп пока нет. Создайте группу через меню.' : 'Пока пусто. Найдите собеседника или создайте группу.'}</p>}
     <ul className={styles.list}>{items.map((item) => <li key={`${item.type}-${item.id}`}><Link to={`${item.path}${suffix}`} aria-current={location.pathname === item.path ? 'page' : undefined}
       onClick={() => cache.setQueryData([item.type === 'personal' ? 'conversation' : item.type, item.id], item)} className={styles.dialog}>
-      {item.type === 'personal' ? <UserAvatar user={item.peer} /> : <Avatar name={item.name} />}<span className={styles.dialogText}><span className={styles.rowHeading}><strong>{item.type === 'channel' && <span aria-label="Канал">▣ </span>}{item.type === 'group' && <span aria-label="Группа">▥ </span>}{item.name}</strong>{!people && item.lastMessageId && <time dateTime={item.lastActivityAt}>{formatTime(item.lastActivityAt)}</time>}</span><span className={styles.preview}>{people ? `@${item.username}` : item.lastMessageId ? item.lastMessageText || 'Вложение' : item.type === 'channel' ? 'Публикаций пока нет' : 'Начните переписку'}</span></span>
+      {item.type === 'personal' ? <UserAvatar user={item.peer} /> : <RoomAvatar kind={item.type === 'group' ? 'groups' : 'channels'} room={item} />}<span className={styles.dialogText}><span className={styles.rowHeading}><strong>{item.type === 'channel' && <span aria-label="Канал">▣ </span>}{item.type === 'group' && <span aria-label="Группа">▥ </span>}{item.name}</strong>{!people && item.lastMessageId && <time dateTime={item.lastActivityAt}>{formatTime(item.lastActivityAt)}</time>}</span><span className={styles.preview}>{people ? `@${item.username}` : item.lastMessageId ? item.lastMessageText || 'Вложение' : item.type === 'channel' ? 'Публикаций пока нет' : 'Начните переписку'}</span></span>
     </Link></li>)}</ul>
     {queries.some((query) => query.hasNextPage) && <button className={styles.more} disabled={queries.some((query) => query.isFetchingNextPage)} onClick={() => { for (const query of queries) if (query.hasNextPage) void query.fetchNextPage(); }}>{queries.some((query) => query.isFetchingNextPage) ? 'Загрузка…' : people ? 'Ещё собеседники' : 'Ещё чаты'}</button>}
   </div>;

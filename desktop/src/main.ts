@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, safeStorage, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, safeStorage, session, shell } from 'electron';
 import { basename, join } from 'node:path';
 import { backendOrigin } from './config.js';
 import { APP_ORIGIN, APP_SCHEME, createAppHandler, isAppPage, isAppUrl } from './protocol.js';
@@ -84,6 +84,15 @@ async function initialize(): Promise<void> {
     if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame
       || !isAppPage(event.senderFrame.url)) throw new Error('Источник запроса недоступен.');
     return vault.persistence();
+  });
+  ipcMain.handle('minechat:open-telegram', async (event, value: unknown) => {
+    if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame
+      || !isAppPage(event.senderFrame.url) || typeof value !== 'string' || value.length > 200) throw new Error('Источник запроса недоступен.');
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.hostname !== 't.me' || url.port || url.username || url.password || url.hash
+      || !/^\/[A-Za-z0-9_]{5,32}$/.test(url.pathname) || [...url.searchParams.keys()].join(',') !== 'start'
+      || !/^[A-Za-z0-9_-]{1,64}$/.test(url.searchParams.get('start') ?? '')) throw new Error('Некорректная ссылка Telegram.');
+    await shell.openExternal(url.href);
   });
   const handler = await createAppHandler(join(app.getAppPath(), 'renderer'), upstream, lifetime.signal, deviceAuthProxy(upstream, vault, lifetime.signal));
   const currentSession = session.defaultSession;

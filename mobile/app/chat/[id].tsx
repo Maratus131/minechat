@@ -12,6 +12,8 @@ import { MessageItem } from '../../src/MessageItem';
 import { Composer } from '../../src/Composer';
 import { SearchMessages } from '../../src/SearchMessages';
 import { Avatar } from '../../src/Avatar';
+import { ChatAvatar } from '../../src/ChatAvatar';
+import { ChatSettings } from '../../src/ChatSettings';
 import { ChatBackground } from '../../src/ChatBackground';
 import type { Message, User } from '../../../frontend/src/api/contracts';
 
@@ -28,6 +30,7 @@ function Chat({ id, kind, title, peer }: { id: string; kind: 'channel' | 'group'
   const isChannel = kind === 'channel';
   const isGroup = kind === 'group';
   const [search, setSearch] = useState(false);
+  const [settings, setSettings] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
@@ -83,11 +86,13 @@ function Chat({ id, kind, title, peer }: { id: string; kind: 'channel' | 'group'
   } });
   const messages = [...(history.data?.items ?? [])].reverse();
   const actions: SheetAction[] = [{ title: search ? 'Закрыть поиск' : 'Поиск сообщений', onPress: () => setSearch(!search) }];
+  if (canModerate && (group.data || channel.data)) actions.push({ title: isGroup ? 'Настройки группы' : 'Настройки канала', onPress: () => setSettings(true) });
   if (group.data || channel.data && canModerate) actions.push({ title: isGroup ? 'Участники и роли' : 'Подписчики и роли', onPress: () => router.push({ pathname: '/members/[id]', params: { id, kind } }) });
   if (channel.data && channel.data.owner.id !== auth?.user.id) actions.push({ title: subscription.isPending ? 'Подождите…' : channel.data.subscribed ? 'Отписаться от канала' : 'Подписаться на канал', disabled: subscription.isPending, onPress: () => subscription.mutate() });
   const subtitle = online ? 'В сети' : group.data ? `${group.data.memberCount} участников · ${role === 'READER' ? 'Только чтение' : 'Группа'}` : channel.data ? `${channel.data.subscriberCount} подписчиков · Канал` : isChannel ? 'Канал' : isGroup ? 'Группа' : 'Личный чат';
   return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <View style={styles.header}><IconButton icon="back" label="Назад к чатам" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />{peer && <Avatar user={peer} size={36} />}<View style={styles.headerText}><Text accessibilityRole="header" numberOfLines={1} style={styles.title}>{channel.data?.title || group.data?.title || title}</Text><Text numberOfLines={1} style={[styles.subtitle, online && styles.online]}>{subtitle}</Text></View><IconButton icon={search ? 'close' : 'more'} label={search ? 'Закрыть поиск' : 'Действия чата'} onPress={() => search ? setSearch(false) : setActionsOpen(true)} /></View>
+    <View style={styles.header}><IconButton icon="back" label="Назад к чатам" onPress={() => router.canGoBack() ? router.back() : router.replace('/')} />{peer && <Avatar user={peer} size={36} />}{(group.data || channel.data) && <ChatAvatar kind={isGroup ? 'groups' : 'channels'} id={id} title={group.data?.title || channel.data?.title || title} avatarId={group.data?.avatarId || channel.data?.avatarId || null} size={36} />}<View style={styles.headerText}><Text accessibilityRole="header" numberOfLines={1} style={styles.title}>{channel.data?.title || group.data?.title || title}</Text><Text numberOfLines={1} style={[styles.subtitle, online && styles.online]}>{subtitle}</Text></View><IconButton icon={search ? 'close' : 'more'} label={search ? 'Закрыть поиск' : 'Действия чата'} onPress={() => search ? setSearch(false) : setActionsOpen(true)} /></View>
+    {settings && canModerate && (group.data || channel.data) && <ChatSettings kind={isGroup ? 'groups' : 'channels'} chat={(isGroup ? group.data : channel.data)!} onClose={() => setSettings(false)} />}
     <ActionSheet title={channel.data?.title || group.data?.title || title} visible={actionsOpen} onClose={() => setActionsOpen(false)} actions={actions} description={channel.data ? `@${channel.data.username}${channel.data.description ? `\n${channel.data.description}` : ''}` : undefined} />
     <View>
       {isChannel && channel.isPending && <Label>Загрузка канала…</Label>}

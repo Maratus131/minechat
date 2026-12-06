@@ -1,0 +1,5 @@
+.panel { overflow-y: auto; min-height: 0; flex: 1; padding: 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.panel h2 { font-size: 15px; }
+.panel form, .panel label { display: flex; flex-direction: column; gap: 10px; width: min(100%, 440px); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.picture > span { width: 80px; height: 80px; }

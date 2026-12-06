@@ -72,7 +72,6 @@ export function Composer({ id }: { id: string }) {
       {!recording && <IconButton icon="send" label={send.isPending ? 'Отправка сообщения…' : 'Отправить сообщение'} primary disabled={busy || !text.trim() && !files.length} onPress={() => send.mutate()} />}
     </View>
     {picking && <Text style={styles.hint}>Подготовка вложений…</Text>}
-    {!!files.length && <Text style={styles.hint}>Вложений: {files.length} из 5 · до 10 МиБ каждый</Text>}
     {(pickError || send.error) && <Notice text={pickError || errorMessage(send.error)} />}
     <ActionSheet title="Прикрепить" visible={attachmentsOpen} onClose={() => setAttachmentsOpen(false)} actions={[
       { title: 'Фото или видео', onPress: () => { void pick(true); } },

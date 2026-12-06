@@ -9,6 +9,7 @@ import { Button, colors, Label, Notice, s } from '../src/ui';
 import { Icon, IconButton } from '../src/Icon';
 import { ActionSheet } from '../src/ActionSheet';
 import { Avatar } from '../src/Avatar';
+import { ChatAvatar } from '../src/ChatAvatar';
 import { ProfileEditor } from '../src/ProfileEditor';
 import { ChatBackground } from '../src/ChatBackground';
 
@@ -69,7 +70,7 @@ export default function Home() {
         const title = item.kind === 'channel' || item.kind === 'group' ? item.value.title : item.kind === 'direct' ? item.value.peer.displayName : item.value.displayName;
         const subtitle = item.kind === 'user' ? `@${item.value.username}` : item.kind === 'channel' ? `Канал · ${item.value.lastMessageText || `@${item.value.username}`}` : item.kind === 'group' ? `Группа · ${item.value.lastMessageText || 'Пока нет сообщений'}` : item.value.lastMessageText || (item.value.lastMessageId ? 'Вложение' : 'Начните переписку');
         return <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${subtitle}`} accessibilityState={{ disabled: openDirect.isPending }} disabled={openDirect.isPending} onPress={() => open(item)} style={({ pressed }) => [styles.chatRow, pressed && styles.selectedRow]}>
-          {item.kind === 'channel' || item.kind === 'group' ? <Text style={s.avatar}>{title.charAt(0).toUpperCase()}</Text> : <Avatar user={item.kind === 'direct' ? item.value.peer : item.value} />}
+          {item.kind === 'channel' || item.kind === 'group' ? <ChatAvatar kind={item.kind === 'channel' ? 'channels' : 'groups'} id={item.value.id} title={title} avatarId={item.value.avatarId} /> : <Avatar user={item.kind === 'direct' ? item.value.peer : item.value} />}
           <View style={styles.rowContent}><View style={s.row}><Text style={styles.rowTitle} numberOfLines={1}>{title}</Text>{item.kind !== 'user' && <Text style={styles.time}>{activityTime(item.value.lastActivityAt)}</Text>}</View><Text style={styles.preview} numberOfLines={1}>{subtitle}</Text></View></Pressable>;
       }}
       ListFooterComponent={<View style={s.content}>

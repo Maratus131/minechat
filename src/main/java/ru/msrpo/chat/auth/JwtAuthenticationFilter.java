@@ -30,7 +30,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             unauthorized(response); return;
         }
         var user = users.findById(principal.id());
-        if (user.isEmpty() || !user.get().isEnabled()) { unauthorized(response); return; }
+        if (user.isEmpty() || !user.get().isEnabled() || user.get().getAuthVersion() != principal.authVersion()) { unauthorized(response); return; }
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, List.of()));
         SecurityContextHolder.setContext(context);

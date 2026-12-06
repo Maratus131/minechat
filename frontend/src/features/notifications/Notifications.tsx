@@ -8,10 +8,13 @@ import { bindPushWorker, registerWebPush, type PushBinding } from './browserPush
 import { IncomingMessages, notificationRoute } from './policy';
 import styles from './notifications.module.css';
 
-interface Preferences { sound: boolean; system: boolean }
+type SoundChoice = 'levelup' | 'villager';
+const soundUrls: Record<SoundChoice, string> = { levelup: '/assets/levelup.mp3', villager: '/assets/villager.mp3' };
+interface Preferences { sound: boolean; system: boolean; soundChoice: SoundChoice }
 interface NotificationContextValue extends Preferences {
   status: string; error: string; busy: boolean;
   setSound: (enabled: boolean) => void;
+  setSoundChoice: (choice: SoundChoice) => void;
   setSystem: (enabled: boolean) => Promise<void>;
   preview: () => void;
   incoming: (message: Message, alreadyLoaded?: boolean) => void;
@@ -24,9 +27,10 @@ function readPreferences(userId: string): Preferences {
     if (value && typeof value === 'object') return {
       sound: !('sound' in value) || value.sound !== false,
       system: 'system' in value && value.system === true,
+      soundChoice: 'soundChoice' in value && value.soundChoice === 'villager' ? 'villager' : 'levelup',
     };
   } catch { /* Private browsing can disable storage. Defaults still work for this session. */ }
-  return { sound: true, system: false };
+  return { sound: true, system: false, soundChoice: 'levelup' };
 }
 
 class NotificationSession {
@@ -46,6 +50,7 @@ class NotificationSession {
     private preferences: Preferences, private readonly status: (status: string, error?: string) => void,
     private readonly open: (url: string) => void) {
     this.audio.preload = 'auto';
+    this.audio.src = soundUrls[preferences.soundChoice];
     this.audio.volume = 0.65;
     document.addEventListener('pointerdown', this.unlock, { once: true, capture: true });
     document.addEventListener('keydown', this.unlock, { once: true, capture: true });
@@ -81,6 +86,10 @@ class NotificationSession {
   sound(enabled: boolean) {
     this.preferences = { ...this.preferences, sound: enabled };
     if (this.endpoint) void bindPushWorker(this.binding());
+  }
+  soundChoice(choice: SoundChoice) {
+    this.preferences = { ...this.preferences, soundChoice: choice };
+    this.audio.pause(); this.audio.src = soundUrls[choice]; this.audio.load();
   }
   preview() {
     if (!this.valid()) return;
@@ -215,6 +224,7 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
     try { localStorage.setItem(`minechat.notifications.${user.id}`, JSON.stringify(next)); } catch { /* Session preferences still apply. */ }
   }
   function setSound(sound: boolean) { remember({ ...preferencesRef.current, sound }); service.current?.sound(sound); }
+  function setSoundChoice(soundChoice: SoundChoice) { remember({ ...preferencesRef.current, soundChoice }); service.current?.soundChoice(soundChoice); }
   async function setSystem(system: boolean) {
     setBusy(true);
     try {
@@ -223,7 +233,7 @@ export function NotificationsProvider({ children }: PropsWithChildren) {
     } catch (error) { setFeedback({ status: '', error: error instanceof Error ? error.message : 'Не удалось включить уведомления.' }); }
     finally { setBusy(false); }
   }
-  return <Context.Provider value={{ ...preferences, ...feedback, busy, setSound, setSystem, preview: () => service.current?.preview(), incoming }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ ...preferences, ...feedback, busy, setSound, setSoundChoice, setSystem, preview: () => service.current?.preview(), incoming }}>{children}</Context.Provider>;
 }
 
 export function useNotifications() {
@@ -240,6 +250,7 @@ export function NotificationSettings() {
   return <section ref={section} id="notifications" className={styles.settings} aria-labelledby="notifications-title">
     <h2 id="notifications-title">Уведомления</h2>
     <label><input type="checkbox" checked={notifications.sound} onChange={(event) => notifications.setSound(event.target.checked)} />Звук новых сообщений</label>
+    <label>Мелодия уведомления<select value={notifications.soundChoice} onChange={(event) => notifications.setSoundChoice(event.target.value === 'villager' ? 'villager' : 'levelup')}><option value="levelup">Level up</option><option value="villager">Житель</option></select></label>
     <div className={styles.actions}><button type="button" onClick={notifications.preview}>Послушать звук</button>
       <button type="button" disabled={notifications.busy} aria-pressed={notifications.system} onClick={() => void notifications.setSystem(!notifications.system)}>
         {notifications.busy ? 'Подключение…' : notifications.system ? 'Выключить уведомления' : 'Включить уведомления'}</button></div>

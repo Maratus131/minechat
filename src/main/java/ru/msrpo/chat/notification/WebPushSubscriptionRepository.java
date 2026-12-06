@@ -13,5 +13,6 @@ public interface WebPushSubscriptionRepository extends JpaRepository<WebPushSubs
     void deleteByEndpointAndUserId(String endpoint, UUID userId);
     void deleteByIdAndUserId(UUID id, UUID userId);
     void deleteByExpiresAtBefore(Instant now);
+    void deleteByUserId(UUID userId);
     boolean existsByIdAndUserIdAndExpiresAtAfter(UUID id, UUID userId, Instant now);
 }

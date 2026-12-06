@@ -34,10 +34,12 @@ public class AuthService {
         boolean matches = passwords.matches(request.password(), user.map(ChatUser::getPasswordHash).orElse(dummyHash));
         if (!matches || user.isEmpty() || !user.get().isEnabled())
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Неверный логин или пароль");
-        return response(user.get());
+        var current = users.findById(user.get().getId()).filter(candidate -> candidate.isEnabled()
+            && candidate.getPasswordHash().equals(user.get().getPasswordHash())).orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Неверный логин или пароль"));
+        return response(current);
     }
     private AuthResponse response(ChatUser user) {
-        return new AuthResponse(tokens.issue(user.getId()), "Bearer", tokens.expiresIn(), UserResponse.from(user));
+        return new AuthResponse(tokens.issue(user.getId(), user.getAuthVersion()), "Bearer", tokens.expiresIn(), UserResponse.from(user));
     }
     private void validatePasswordLength(String password) {
         if (password.getBytes(StandardCharsets.UTF_8).length > 72)

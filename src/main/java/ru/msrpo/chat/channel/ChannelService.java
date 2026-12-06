@@ -20,6 +20,21 @@ public class ChannelService {
     private final ChannelSubscriptionRepository subscriptions;
     private final ConversationRepository conversations;
     private final UserRepository users;
+    private final ConversationSettingsService settings;
+
+    @Transactional
+    public ChannelResponse update(UUID id, UUID viewer, UpdateConversationRequest request) {
+        settings.rename(id, viewer, true, request.title()); return get(id, viewer);
+    }
+    @Transactional
+    public ChannelResponse replaceAvatar(UUID id, UUID viewer, org.springframework.web.multipart.MultipartFile file) {
+        settings.replace(id, viewer, true, file); return get(id, viewer);
+    }
+    @Transactional
+    public ChannelResponse deleteAvatar(UUID id, UUID viewer) {
+        settings.delete(id, viewer, true); return get(id, viewer);
+    }
+    public ConversationSettingsService.AvatarBytes avatar(UUID id, UUID viewer) { return settings.avatar(id, viewer, true); }
 
     @Transactional
     public ChannelResponse create(UUID viewer, CreateChannelRequest request) {

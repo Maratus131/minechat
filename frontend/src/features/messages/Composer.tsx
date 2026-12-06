@@ -74,10 +74,10 @@ export function Composer({ id, onSent }: { id: string; onSent: () => void }) {
       <input ref={fileInput} className="srOnly" type="file" multiple onChange={(event) => handleFiles(event.target.files)} tabIndex={-1} aria-label="Выбрать файлы" disabled={pending || recording} />
       <button type="button" className={styles.attachButton} aria-label="Прикрепить файл" title="Прикрепить файл" disabled={pending || recording || files.length >= 5} onClick={() => fileInput.current?.click()}><Icon name="attach" /></button>
       <label className="srOnly" htmlFor="message-text">Сообщение</label>
-      <textarea id="message-text" ref={textInput} rows={1} maxLength={4096} value={text} readOnly={pending} placeholder="Сообщение…" aria-describedby="message-limits" onChange={(event) => setText(event.target.value)} onKeyDown={handleKeyDown} />
+      <textarea id="message-text" ref={textInput} rows={1} maxLength={4096} value={text} readOnly={pending} placeholder="Сообщение…" onChange={(event) => setText(event.target.value)} onKeyDown={handleKeyDown} />
       <VoiceRecorder disabled={pending || files.length >= 5} onActiveChange={setRecording} onReady={(file) => setFiles((current) => [...current, file])} />
       <button type="submit" className={`primary ${styles.sendButton}`} aria-label={pending ? 'Отправка сообщения' : 'Отправить сообщение'} title="Отправить сообщение" disabled={pending || recording || (!text.trim() && files.length === 0)}><Icon name="send" /><span>{pending ? 'Отправка…' : 'Отправить'}</span></button>
     </div>
-    <div className={styles.composerHint}><span id="message-limits">До 5 файлов по 10 МиБ · {text.length ? `${text.length}/4096` : 'до 4096 символов'}</span>{pending ? <button type="button" onClick={() => request.current?.abort()}>Остановить</button> : <span className={styles.enterHint}>Shift + Enter — новая строка</span>}</div>
+    {pending && <div className={styles.composerHint}><button type="button" onClick={() => request.current?.abort()}>Остановить</button></div>}
   </form>;
 }

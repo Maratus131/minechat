@@ -1,7 +1,8 @@
+import { RoomAvatar } from './RoomAvatar';
 import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import { Avatar, ErrorNotice } from '../../shared/ui';
+import { ErrorNotice } from '../../shared/ui';
 import { useSession } from '../auth/Session';
 import { UserAvatar } from '../profile/UserAvatar';
 import { refreshConversations } from '../messages/history';
@@ -55,7 +56,7 @@ export function GlobalSearch({ text, suffix }: { text: string; suffix: string })
       {channels.isError && <ErrorNotice error={channels.error} retry={() => void channels.refetch()} />}
       {channels.isSuccess && !feeds.length && <p className={styles.emptyList}>Каналы не найдены.</p>}
       <ul className={styles.list}>{feeds.map((channel) => <li key={channel.id}><Link className={styles.dialog} to={`/channels/${channel.id}${suffix}`} onClick={() => cache.setQueryData(['channel', channel.id], channel)}>
-        <Avatar name={channel.title} /><span className={styles.dialogText}><strong>▣ {channel.title}</strong><span className={styles.preview}>@{channel.username}</span></span>
+        <RoomAvatar kind="channels" room={channel} /><span className={styles.dialogText}><strong>▣ {channel.title}</strong><span className={styles.preview}>@{channel.username}</span></span>
       </Link></li>)}</ul>
       {channels.hasNextPage && <button className={styles.more} disabled={channels.isFetchingNextPage} onClick={() => void channels.fetchNextPage()}>{channels.isFetchingNextPage ? 'Загрузка…' : 'Ещё каналы'}</button>}
     </section>

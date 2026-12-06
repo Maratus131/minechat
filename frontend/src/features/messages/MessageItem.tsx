@@ -5,7 +5,7 @@ import { formatDate, formatTime } from '../../shared/ui';
 import { AttachmentButton } from './AttachmentButton';
 import { UserAvatar } from '../profile/UserAvatar';
 import { useMessageMenu, type MessageAction } from './ContextMenu';
-import { mediaType } from './media';
+import { isVoiceFile, mediaType } from './media';
 import styles from './messages.module.css';
 
 export function MessageItem({ message, mine, showDate = false, onDelete, deleting = false, onEdit }: { message: Message; mine: boolean; showDate?: boolean; onDelete?: () => void; deleting?: boolean; onEdit?: (text: string, signal: AbortSignal) => Promise<void> }) {
@@ -16,16 +16,17 @@ export function MessageItem({ message, mine, showDate = false, onDelete, deletin
   const request = useRef<AbortController | null>(null);
   const article = useRef<HTMLElement>(null);
   const photos = message.attachments.filter((file) => mediaType(file.filename)?.kind === 'image');
-  const showEditor = editing && !message.deleted && !!onEdit;
+  const editable = !!onEdit && !message.attachments.some((file) => isVoiceFile(file.filename));
+  const showEditor = editing && !message.deleted && editable;
   useEffect(() => () => request.current?.abort(), []);
   const actions: MessageAction[] = [];
-  if (!message.deleted && onEdit) actions.push({ label: 'Изменить', run: () => { setDraft(message.text); setError(''); setEditing(true); } });
+  if (!message.deleted && editable) actions.push({ label: 'Изменить', run: () => { setDraft(message.text); setError(''); setEditing(true); } });
   if (!message.deleted && onDelete) actions.push({ label: deleting ? 'Удаляем…' : 'Удалить', run: onDelete, disabled: deleting });
   const { handlers, menu } = useMessageMenu(showEditor ? [] : actions);
   function cancel() { request.current?.abort(); setEditing(false); setSaving(false); setError(''); article.current?.focus({ preventScroll: true }); }
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!onEdit || saving) return;
+    if (!onEdit || !editable || saving) return;
     if (!draft.trim() && !message.attachments.length) { setError('Добавьте текст сообщения.'); return; }
     if (draft.length > 4096 || draft.includes('\0')) { setError('Допустимо до 4096 символов без нулевого символа.'); return; }
     const controller = new AbortController(); request.current = controller;

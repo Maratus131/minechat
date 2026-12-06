@@ -24,6 +24,9 @@ public class Conversation {
     private Long lastMessageId;
     @Column(length = 4096) private String lastMessageText;
     @Version private Long version;
+    private UUID avatarId;
+    public void setAvatarId(UUID id) { avatarId = id; }
+    public void rename(String title) { if (isChannel()) channelTitle = title; else groupTitle = title; }
     public static Conversation create(ChatUser first, ChatUser second) {
         var dialog = new Conversation(); dialog.firstUser = first; dialog.secondUser = second; dialog.lastActivityAt = Instant.now(); return dialog;
     }

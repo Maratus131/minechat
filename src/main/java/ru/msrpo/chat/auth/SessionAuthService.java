@@ -17,7 +17,7 @@ public class SessionAuthService {
     public SignedIn refresh(String rawToken, PersistentSession.Kind kind) {
         if (!SessionTokens.valid(rawToken)) throw new InvalidSessionException();
         var restored = sessions.restore(SessionTokens.hash(rawToken), kind);
-        var auth = new AuthResponse(tokens.issue(restored.user().id()), "Bearer", tokens.expiresIn(), restored.user());
+        var auth = new AuthResponse(tokens.issue(restored.user().id(), restored.authVersion()), "Bearer", tokens.expiresIn(), restored.user());
         return new SignedIn(auth, rawToken, restored.expiresAt());
     }
     public void logout(String rawToken, PersistentSession.Kind kind) {
@@ -25,7 +25,7 @@ public class SessionAuthService {
     }
     private SignedIn persist(AuthResponse auth, PersistentSession.Kind kind) {
         String rawToken = SessionTokens.create();
-        var expiresAt = sessions.create(auth.user().id(), SessionTokens.hash(rawToken), kind);
+        var expiresAt = sessions.create(auth.user().id(), SessionTokens.hash(rawToken), kind, tokens.validate(auth.accessToken()).authVersion());
         return new SignedIn(auth, rawToken, expiresAt);
     }
     public record SignedIn(AuthResponse auth, String refreshToken, Instant refreshExpiresAt) {

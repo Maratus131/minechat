@@ -11,15 +11,15 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
-final class AvatarImageProcessor {
+public final class AvatarImageProcessor {
     private static final int MAX_SIDE = 1024;
     private static final int MAX_SOURCE_SIDE = 16384;
     private static final long MAX_SOURCE_PIXELS = 200_000_000L;
-    record Image(String mimeType, byte[] content) {}
+    public record Image(String mimeType, byte[] content) {}
 
     private AvatarImageProcessor() {}
 
-    static Image process(byte[] content) {
+    public static Image process(byte[] content) {
         String format = format(content);
         try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(content))) {
             var readers = ImageIO.getImageReaders(input);

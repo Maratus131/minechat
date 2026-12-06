@@ -5,7 +5,7 @@ import { VideoView, useVideoPlayer } from 'expo-video';
 import { useEvent } from 'expo';
 import type { Attachment, Message } from '../../frontend/src/api/contracts';
 import { useSession } from './session';
-import { downloadFile, mediaType, shareFile } from './files';
+import { downloadFile, isVoiceFile, mediaType, shareFile } from './files';
 import { errorMessage } from './api';
 import { Button, colors, Notice, s } from './ui';
 import { Avatar } from './Avatar';
@@ -21,8 +21,8 @@ function Video({ uri }: { uri: string }) {
 }
 function FileView({ file, onPhotoMenu, photoLabel }: { file: Attachment; onPhotoMenu: () => void; photoLabel: string }) {
   const { api } = useSession();
-  const kind = mediaType(file.filename);
-  const voice = kind === 'audio' && file.filename.startsWith('voice-');
+  const voice = isVoiceFile(file.filename);
+  const kind = voice ? 'audio' : mediaType(file.filename);
   const visual = kind === 'image' || kind === 'video';
   const [failed, setFailed] = useState(false);
   const [shareState, setShareState] = useState<'idle' | 'loading'>('idle');
@@ -49,6 +49,7 @@ export function MessageItem({ message, canDelete = false, deleting = false, onDe
   const [sharing, setSharing] = useState(false);
   const [shareError, setShareError] = useState('');
   const photos = message.deleted ? [] : message.attachments.filter((file) => mediaType(file.filename) === 'image');
+  const editable = canEdit && mine && !message.attachments.some((file) => isVoiceFile(file.filename));
   function confirmDelete() {
     if (!canDelete || !onDelete || deleting || message.deleted) return;
     Alert.alert('Удалить сообщение?', 'Его содержимое исчезнет у всех участников.', [
@@ -61,12 +62,12 @@ export function MessageItem({ message, canDelete = false, deleting = false, onDe
   }
   const actions: SheetAction[] = [];
   if (!message.deleted) {
-    if (canEdit && mine) actions.push({ title: 'Изменить', onPress: () => setEditing(true) });
+    if (editable) actions.push({ title: 'Изменить', onPress: () => setEditing(true) });
     const selectedPhotos = menu?.photo ? photos.filter((photo) => photo.id === menu.photo?.id) : photos;
     selectedPhotos.forEach((file) => actions.push({ title: selectedPhotos.length === 1 ? 'Сохранить / поделиться фото' : `Сохранить фото ${photos.indexOf(file) + 1}`, disabled: sharing, onPress: () => { void savePhoto(file); } }));
     if (canDelete && onDelete) actions.push({ title: 'Удалить', destructive: true, disabled: deleting, onPress: confirmDelete });
   }
-  const hasActions = !message.deleted && (canEdit && mine || canDelete && !!onDelete || photos.length > 0);
+  const hasActions = !message.deleted && (editable || canDelete && !!onDelete || photos.length > 0);
   function openMenu() { if (hasActions) setMenu({}); }
   return <View>
     <Pressable accessible={false} onLongPress={hasActions ? openMenu : undefined} style={[styles.bubble, mine ? styles.mine : styles.incoming]}>
@@ -81,7 +82,7 @@ export function MessageItem({ message, canDelete = false, deleting = false, onDe
       {!!shareError && <Notice text={shareError} />}
     </Pressable>
     <ActionSheet title={menu?.photo ? photos.length > 1 ? `Фото ${photos.findIndex((photo) => photo.id === menu.photo?.id) + 1} из ${photos.length}` : 'Фото' : 'Сообщение'} visible={menu !== null} onClose={() => setMenu(null)} actions={actions} />
-    {editing && <MessageEditor message={message} allowed={canEdit && mine} onClose={() => setEditing(false)} />}
+    {editing && <MessageEditor message={message} allowed={editable} onClose={() => setEditing(false)} />}
   </View>;
 }
 const styles = StyleSheet.create({
