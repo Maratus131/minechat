@@ -55,9 +55,6 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Generate .env.prod with deploy/init-env.sh}
       JWT_SECRET: ${JWT_SECRET:?Generate .env.prod with deploy/init-env.sh}
       AUTH_COOKIE_SECURE: "true"
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
-      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
       SERVER_FORWARD_HEADERS_STRATEGY: native
       WEB_PUSH_PUBLIC_KEY: ${WEB_PUSH_PUBLIC_KEY:-}
       WEB_PUSH_PRIVATE_KEY: ${WEB_PUSH_PRIVATE_KEY:-}

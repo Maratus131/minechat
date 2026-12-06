@@ -1,6 +1,6 @@
 import { combineAbortSignals } from './abort';
 export interface PickedFile { uri: string; name: string; size: number; mimeType?: string }
-import { InvalidResponseError, object, parseAuth, parseChannel, parseChannelMember, parseConversation, parseGroup, parseGroupMember, parseMessage, parsePage, parsePasswordResetRequest, parsePresence, parseProfile, parseUser, type AuthResponse, type CreateChannel, type Credentials, type GroupRole, type Registration } from '../../frontend/src/api/contracts';
+import { InvalidResponseError, object, parseAuth, parseChannel, parseChannelMember, parseConversation, parseGroup, parseGroupMember, parseMessage, parsePage, parsePresence, parseProfile, parseUser, type AuthResponse, type CreateChannel, type Credentials, type GroupRole, type Registration } from '../../frontend/src/api/contracts';
 
 export interface DeviceAuthResponse extends AuthResponse { refreshToken: string; refreshExpiresIn: number }
 export function parseDeviceAuth(value: unknown): DeviceAuthResponse {
@@ -76,7 +76,7 @@ export class ChatApi {
   async request<T>(path: string, options: RequestInit, consume: (response: Response) => Promise<T>): Promise<T> {
     assertApiUrl();
     const headers = new Headers(options.headers);
-    const deviceAuthentication = path.startsWith('/auth/');
+    const deviceAuthentication = path.startsWith('/auth/device/');
     if (this.token && !deviceAuthentication) headers.set('Authorization', `Bearer ${this.token}`);
     const combined = options.signal ? combineAbortSignals(options.signal, this.lifetime.signal) : undefined;
     const signal = combined?.signal ?? this.lifetime.signal;
@@ -131,21 +131,6 @@ export class ChatApi {
     return this.request('/auth/device/logout', this.post({ refreshToken }, signal), async () => undefined);
   }
   me(signal?: AbortSignal) { return this.json('/users/me', parseProfile, { signal }); }
-  telegram(signal?: AbortSignal) { return this.json('/users/me/telegram', (value) => {
-    const item = object(value);
-    if (typeof item.available !== 'boolean' || typeof item.linked !== 'boolean' || !(item.username === null || typeof item.username === 'string')) throw new InvalidResponseError();
-    return { available: item.available, linked: item.linked, username: item.username as string | null };
-  }, { signal }); }
-  linkTelegram() { return this.json('/users/me/telegram/link', (value) => {
-    const item = object(value);
-    if (typeof item.url !== 'string' || typeof item.expiresIn !== 'number') throw new InvalidResponseError();
-    const url = new URL(item.url);
-    if (url.protocol !== 'https:' || url.hostname !== 't.me' || url.username || url.password) throw new InvalidResponseError();
-    return { url: item.url, expiresIn: item.expiresIn };
-  }, this.post({})); }
-  unlinkTelegram() { return this.request('/users/me/telegram', { method: 'DELETE' }, async () => undefined); }
-  requestPasswordReset(username: string) { return this.json('/auth/password-reset/request', parsePasswordResetRequest, this.post({ username })); }
-  confirmPasswordReset(username: string, code: string, password: string) { return this.request('/auth/password-reset/confirm', this.post({ username, code, password }), async () => undefined); }
   updateChat(kind: 'groups' | 'channels', id: string, title: string) {
     return this.json(`/${kind}/${encodeURIComponent(id)}`, (value) => kind === 'groups' ? parseGroup(value) : parseChannel(value),
       { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }) });

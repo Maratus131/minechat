@@ -67,7 +67,6 @@ public class WebSocketEventService {
                 close(id, CloseStatus.POLICY_VIOLATION); return;
             }
             synchronized (connections) {
-                // Serialize authentication with password-reset disconnection, including an in-flight handshake.
                 if (!users.findById(principal.id()).map(user -> user.isEnabled() && user.getAuthVersion() == principal.authVersion()).orElse(false)) {
                     close(id, CloseStatus.POLICY_VIOLATION); return;
                 }
@@ -120,11 +119,6 @@ public class WebSocketEventService {
     }
 
     public void remove(String id) { connections.remove(id); }
-    public void disconnectUser(UUID user) {
-        synchronized (connections) {
-            connections.forEach((id, client) -> { if (client.principal != null && client.principal.id().equals(user)) close(id, CloseStatus.POLICY_VIOLATION); });
-        }
-    }
     public void close(String id, CloseStatus status) {
         var client = connections.remove(id);
         if (client == null) return;

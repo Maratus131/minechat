@@ -20,7 +20,6 @@ public class ChatUser {
     @Column(nullable = false, length = 100) private String passwordHash;
     @Column(nullable = false) private boolean enabled = true;
     @Column(nullable = false) private int authVersion;
-    public void resetPassword(String hash) { passwordHash = hash; authVersion++; }
 
     public static ChatUser create(String username, String displayName, String passwordHash) {
         var user = new ChatUser();

@@ -5,7 +5,6 @@ import { ErrorNotice } from '../../shared/ui';
 import { useAuth, useSession } from '../auth/Session';
 import { UserAvatar } from './UserAvatar';
 import { NotificationSettings } from '../notifications/Notifications';
-import { TelegramSettings } from './TelegramSettings';
 import styles from './ProfilePage.module.css';
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
@@ -21,7 +20,6 @@ export function ProfilePage() {
       {profile.isError && <ErrorNotice error={profile.error} retry={() => void profile.refetch()} />}
       {profile.data && <ProfileEditor profile={profile.data} />}
       <NotificationSettings />
-      <TelegramSettings />
       <h2 className={styles.section}>Сеанс</h2>
       <p>Вход сохраняется после перезагрузки и повторного запуска приложения до 30 дней. Кнопка ниже завершает вход на этом устройстве.</p>
       {notice && <p role="status">{notice}</p>}

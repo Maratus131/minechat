@@ -33,14 +33,6 @@ public class EventService {
         return (clients != null && clients.stream().anyMatch(client -> client.expiresAt().isAfter(now)))
             || (sockets != null && sockets.isOnline(user));
     }
-    @TransactionalEventListener
-    public void passwordReset(ru.msrpo.chat.auth.PasswordReset event) {
-        if (sockets != null) sockets.disconnectUser(event.userId());
-        synchronized (connections) {
-            var clients = connections.remove(event.userId());
-            if (clients != null) clients.forEach(client -> client.emitter().complete());
-        }
-    }
 
     public SseEmitter subscribe(ChatPrincipal viewer) {
         long timeout = Duration.between(clock.instant(), viewer.expiresAt()).toMillis();

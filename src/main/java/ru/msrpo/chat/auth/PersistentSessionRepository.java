@@ -10,5 +10,4 @@ public interface PersistentSessionRepository extends JpaRepository<PersistentSes
     Optional<PersistentSession> findByTokenHashAndKindAndExpiresAtAfter(String hash, PersistentSession.Kind kind, Instant now);
     void deleteByTokenHashAndKind(String hash, PersistentSession.Kind kind);
     void deleteByExpiresAtBefore(Instant now);
-    void deleteByUserId(UUID userId);
 }

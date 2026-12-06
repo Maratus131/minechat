@@ -23,6 +23,24 @@ class PersistentSessionApiTest {
     @Autowired MockMvc mvc;
     @Autowired JsonMapper json;
     @Autowired JdbcTemplate database;
+    @Autowired JwtService tokens;
+    @Autowired PersistentSessionService sessions;
+
+    @Test void existingNonzeroAuthenticationVersionIsPreservedByLoginAndRefresh() throws Exception {
+        var registered = register(false); var original = body(registered);
+        UUID user = UUID.fromString(original.path("user").path("id").asText());
+        database.update("update chat_users set auth_version=7 where id=?", user);
+        mvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + original.path("accessToken").asText())).andExpect(status().isUnauthorized());
+        var restored = mvc.perform(post("/api/v1/auth/refresh").cookie(cookie(registered))).andExpect(status().isOk()).andReturn();
+        String restoredToken = body(restored).path("accessToken").asText();
+        assertThat(tokens.validate(restoredToken).authVersion()).isEqualTo(7);
+        mvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + restoredToken)).andExpect(status().isOk());
+        var loggedIn = mvc.perform(post("/api/v1/auth/login").contentType("application/json").content(json.writeValueAsString(Map.of(
+            "username", original.path("user").path("username").asText(), "password", "password123")))).andExpect(status().isOk()).andReturn();
+        assertThat(tokens.validate(body(loggedIn).path("accessToken").asText()).authVersion()).isEqualTo(7);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> sessions.create(user, SessionTokens.hash(SessionTokens.create()), PersistentSession.Kind.WEB, 0))
+            .isInstanceOf(InvalidSessionException.class);
+    }
 
     @Test void webCookieRestoresLoginAndNeverExposesRefreshTokenOrStoresItRaw() throws Exception {
         var registered = register(false);

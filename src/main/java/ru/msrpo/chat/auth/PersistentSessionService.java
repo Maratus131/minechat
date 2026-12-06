@@ -29,7 +29,7 @@ public class PersistentSessionService {
     public Restored restore(String tokenHash, PersistentSession.Kind kind) {
         UUID userId = sessions.candidateUser(tokenHash, kind, Instant.now()).orElseThrow(InvalidSessionException::new);
         var user = users.lockById(userId).filter(current -> current.isEnabled()).orElseThrow(InvalidSessionException::new);
-        // A reset may have deleted the candidate while this request waited for the account lock.
+        // Recheck the credential after waiting for the account lock: it may have been revoked.
         var session = sessions.findByTokenHashAndKindAndExpiresAtAfter(tokenHash, kind, Instant.now()).orElseThrow(InvalidSessionException::new);
         return new Restored(UserResponse.from(user), session.getExpiresAt(), user.getAuthVersion());
     }
