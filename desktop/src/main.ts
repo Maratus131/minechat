@@ -16,11 +16,14 @@ protocol.registerSchemesAsPrivileged([{
 
 let window: BrowserWindow | null = null;
 const lifetime = new AbortController();
+const applicationIcon = join(app.isPackaged ? process.resourcesPath : app.getAppPath(),
+  app.isPackaged ? 'icons' : 'assets', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
 function createWindow(): void {
   const current = new BrowserWindow({
     title: 'Minechat', width: 1280, height: 820, minWidth: 420, minHeight: 560,
     backgroundColor: '#252c23', show: false,
+    icon: applicationIcon,
     webPreferences: {
       preload: join(__dirname, 'preload.js'),
       contextIsolation: true, sandbox: true, nodeIntegration: false,
@@ -59,6 +62,7 @@ function installMenu(): void {
 }
 
 async function initialize(): Promise<void> {
+  if (process.platform === 'darwin') app.dock?.setIcon(applicationIcon);
   const upstream = await backendOrigin(app.isPackaged ? app.getPath('userData') : app.getAppPath(), app.isPackaged);
   const clearNotifications = installNotifications(upstream, () => window);
   app.on('web-contents-created', (_event, contents) => {

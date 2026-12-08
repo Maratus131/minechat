@@ -35,13 +35,14 @@
     "npmRebuild": false,
     "directories": { "output": "release" },
     "files": ["dist/**/*.js", "renderer/**/*", "package.json"],
-    "win": { "target": ["nsis"] },
+    "extraResources": [{ "from": "assets", "to": "icons" }],
+    "win": { "target": ["nsis"], "icon": "assets/icon.ico" },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true
     },
-    "mac": { "target": ["dmg"], "category": "public.app-category.social-networking", "extendInfo": { "NSMicrophoneUsageDescription": "Микрофон нужен для записи голосовых сообщений." } },
-    "linux": { "target": ["AppImage"], "category": "Network" }
+    "mac": { "target": ["dmg"], "icon": "assets/icon.icns", "category": "public.app-category.social-networking", "extendInfo": { "NSMicrophoneUsageDescription": "Микрофон нужен для записи голосовых сообщений." } },
+    "linux": { "target": ["AppImage"], "icon": "assets/icon.png", "category": "Network" }
   }
 }
